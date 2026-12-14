@@ -1,0 +1,120 @@
+{
+  "versao": "2026.12-base",
+  "descricao": "Conjunto inicial de parâmetros. TODOS os itens marcados como 'estimativa', 'hipotese' ou 'pendente' devem ser revisados por especialista tributário antes do uso em produção.",
+  "legenda_status": {
+    "oficial": "Valor previsto expressamente em norma publicada (EC 132/2023, LC 214/2025, LC 123/2006).",
+    "estimativa": "Valor divulgado publicamente como estimativa (não fixado em norma). Deve ser substituído pelo valor oficial quando publicado.",
+    "hipotese": "Premissa metodológica adotada pela plataforma para viabilizar a simulação.",
+    "pendente": "Sem valor definido. O motor não utiliza o item até que um especialista informe o valor."
+  },
+  "aliquotas_referencia": {
+    "cbs": {
+      "valor": 0.088,
+      "status": "estimativa",
+      "fonte": "Estimativa de alíquota de referência divulgada pelo Ministério da Fazenda (2024) para a CBS. A alíquota de referência oficial é fixada por Resolução do Senado Federal (LC 214/2025).",
+      "observacao": "Substituir pelo valor fixado em Resolução do Senado para o ano simulado."
+    },
+    "ibs": {
+      "valor": 0.177,
+      "status": "estimativa",
+      "fonte": "Estimativa de alíquota de referência divulgada pelo Ministério da Fazenda (2024) para o IBS (estadual + municipal). Alíquotas efetivas são fixadas por cada Estado/Município.",
+      "observacao": "A alíquota efetiva varia por ente federativo; a simulação usa a referência nacional."
+    }
+  },
+  "sensibilidade": {
+    "aliquota_total_minima": {
+      "valor": 0.25,
+      "status": "hipotese",
+      "fonte": "Faixa de sensibilidade adotada pela plataforma para testar a robustez do resultado.",
+      "observacao": "A distribuição entre CBS e IBS segue a proporção das alíquotas de referência."
+    },
+    "aliquota_total_maxima": {
+      "valor": 0.28,
+      "status": "hipotese",
+      "fonte": "Faixa de sensibilidade adotada pela plataforma para testar a robustez do resultado.",
+      "observacao": ""
+    },
+    "limiar_neutralidade": {
+      "valor": 0.01,
+      "status": "hipotese",
+      "fonte": "Diferenças inferiores a este percentual são tratadas como resultado inconclusivo.",
+      "observacao": ""
+    }
+  },
+  "transicao": {
+    "fonte": "EC 132/2023 (art. 125 a 129 do ADCT) e LC 214/2025. Redução de ICMS/ISS: 10% (2029), 20% (2030), 30% (2031), 40% (2032), extinção em 2033 — oficial. Proporção do IBS em relação à referência plena nos anos 2029-2032 — hipótese (espelha a redução do ICMS/ISS). IBS de 0,1% e redução de 0,1 p.p. da CBS em 2027-2028 — a validar.",
+    "anos": {
+      "2027": { "cbs_fator": 1, "cbs_reducao_pp": 0.001, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
+      "2028": { "cbs_fator": 1, "cbs_reducao_pp": 0.001, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
+      "2029": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.1, "icms_iss_fator": 0.9, "status": "hipotese" },
+      "2030": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.2, "icms_iss_fator": 0.8, "status": "hipotese" },
+      "2031": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.3, "icms_iss_fator": 0.7, "status": "hipotese" },
+      "2032": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.4, "icms_iss_fator": 0.6, "status": "hipotese" },
+      "2033": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 1, "icms_iss_fator": 0, "status": "oficial" }
+    }
+  },
+  "reducoes_aliquota": {
+    "fonte": "LC 214/2025 — regimes diferenciados (reduções de 30%, 60% e alíquota zero, conforme anexos e requisitos legais). O enquadramento depende da operação específica (NBS/NCM e requisitos) e deve ser confirmado pelo contador.",
+    "status": "oficial",
+    "opcoes": [
+      { "id": "geral", "rotulo": "Regime geral (sem redução)", "reducao": 0 },
+      { "id": "red30", "rotulo": "Redução de 30% (ex.: profissões intelectuais regulamentadas, conforme LC 214/2025)", "reducao": 0.3 },
+      { "id": "red60", "rotulo": "Redução de 60% (ex.: educação, saúde e demais itens dos anexos da LC 214/2025)", "reducao": 0.6 },
+      { "id": "zero", "rotulo": "Alíquota zero (itens específicos previstos na LC 214/2025)", "reducao": 1 }
+    ]
+  },
+  "creditos": {
+    "fornecedores_regime_regular": {
+      "metodo": "aliquota_ano",
+      "status": "hipotese",
+      "fonte": "LC 214/2025: crédito corresponde ao IBS/CBS destacado/extinto na aquisição (não cumulatividade ampla, exceto uso e consumo pessoal).",
+      "observacao": "Para documentos emitidos antes da vigência plena, o crédito é estimado aplicando a alíquota do ano simulado à base da aquisição (hipótese: fornecedor no regime geral, sem redução). Documentos com IBS/CBS destacado a partir de 2027 usam o valor destacado."
+    },
+    "fornecedores_simples": {
+      "valor": null,
+      "status": "pendente",
+      "fonte": "LC 214/2025: aquisições de optantes do Simples Nacional geram crédito equivalente ao IBS/CBS recolhido no regime do Simples, informado no documento fiscal.",
+      "observacao": "Sem percentual padrão. Se o empresário não informar um percentual estimado, o crédito é considerado zero (postura conservadora) e a limitação é registrada."
+    },
+    "ano_inicio_destaque_efetivo": {
+      "valor": 2027,
+      "status": "oficial",
+      "fonte": "LC 214/2025: em 2026 os valores destacados correspondem à fase de teste (CBS 0,9% / IBS 0,1%) e não representam a carga plena.",
+      "observacao": ""
+    }
+  },
+  "estatisticas": {
+    "minimo_participantes_grupo": {
+      "valor": 5,
+      "status": "hipotese",
+      "fonte": "Critério de privacidade estatística (k-anonimato) adotado pela plataforma.",
+      "observacao": ""
+    },
+    "minimo_para_aparar": {
+      "valor": 20,
+      "status": "hipotese",
+      "fonte": "Com 20 ou mais registros, a média apresentada é aparada (exclui 5% de cada extremidade).",
+      "observacao": ""
+    },
+    "percentual_aparo": {
+      "valor": 0.05,
+      "status": "hipotese",
+      "fonte": "Proporção excluída em cada extremidade para a média aparada.",
+      "observacao": ""
+    },
+    "impacto_maximo_valido": {
+      "valor": 3,
+      "status": "hipotese",
+      "fonte": "Impactos acima de ±300% são considerados inconsistentes e não entram nas estatísticas.",
+      "observacao": ""
+    }
+  },
+  "hipoteses_gerais": [
+    { "id": "H1", "texto": "A alíquota efetiva total do DAS no ano simulado permanece igual à observada nos demonstrativos informados (mesma receita, mesmo anexo e faixa).", "status": "hipotese" },
+    { "id": "H2", "texto": "No cenário B, saem do DAS as parcelas de PIS/Cofins (substituídas pela CBS) e a parcela do ICMS/ISS já convertida em IBS no ano simulado; IRPJ, CSLL, CPP, IPI e a parcela remanescente de ICMS/ISS permanecem no DAS.", "status": "hipotese" },
+    { "id": "H3", "texto": "O IBS e a CBS no regime regular são calculados 'por fora' sobre a receita tributável (receita bruta menos exportações), com aproveitamento de créditos das aquisições informadas.", "status": "hipotese" },
+    { "id": "H4", "texto": "Saldos credores mensais são transportados para os meses seguintes; eventual saldo final é apresentado separadamente (passível de ressarcimento nos termos da LC 214/2025) e não reduz o custo calculado.", "status": "hipotese" },
+    { "id": "H5", "texto": "Efeitos comerciais (ex.: maior atratividade para clientes do regime regular que aproveitam créditos integrais) não são quantificados no custo tributário.", "status": "hipotese" },
+    { "id": "H6", "texto": "Imposto Seletivo, regimes específicos (combustíveis, financeiros, imobiliário etc.) e substituição tributária não são simulados.", "status": "hipotese" }
+  ]
+}

@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Resultado da Simulação — Simulador IBS/CBS no Simples Nacional</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-mark">IS</span>
+        <span>
+          Simulador IBS/CBS
+          <span class="brand-sub">Relatório Individual de Simulação</span>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="index.html">Visão Geral</a>
+        <a href="simulador.html">Nova Simulação</a>
+        <a href="privacidade.html">Privacidade &amp; LGPD</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-enviar-email">Enviar relatório para meu e-mail</button>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-baixar-pdf">Baixar relatório em PDF</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container" style="padding-top: 36px; padding-bottom: 56px;">
+    <!-- Cabeçalho do relatório -->
+    <div class="card-header" style="margin-bottom: 20px;">
+      <div>
+        <span class="eyebrow">Dashboard de Resultados Individuais</span>
+        <h1>Comparativo: DAS Atual vs. IBS/CBS fora do DAS</h1>
+        <p style="margin:0;" id="meta-relatorio">Período analisado e ano de referência serão exibidos após o processamento da simulação.</p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <a href="simulador.html" class="btn btn-secondary btn-sm">Refazer simulação</a>
+      </div>
+    </div>
+
+    <!-- Banner de veredito (classes possíveis: .economia, .aumento, .inconclusivo) -->
+    <section class="verdict-banner inconclusivo" id="verdict-banner" aria-live="polite">
+      <div>
+        <span class="badge badge-inconclusivo" id="verdict-badge">Aguardando simulação</span>
+        <h2 style="margin: 10px 0 6px;" id="verdict-title">Nenhuma simulação carregada</h2>
+        <p style="margin:0; max-width: 640px;" id="verdict-desc">
+          Realize uma simulação para visualizar o impacto financeiro mensal, anual e percentual para a sua empresa.
+        </p>
+      </div>
+      <div style="text-align: right;">
+        <div class="verdict-percent" id="verdict-percent">—</div>
+        <span class="hint">Variação percentual estimada</span>
+      </div>
+    </section>
+
+    <!-- Cards de métricas principais -->
+    <section class="grid-4" style="margin-bottom: 24px;" aria-label="Indicadores financeiros principais">
+      <article class="card">
+        <span class="kpi-label">Custo Tributário Atual (DAS)</span>
+        <div class="kpi-value" id="res-custo-atual">—</div>
+        <span class="hint" id="res-carga-atual">Carga efetiva atual: —</span>
+      </article>
+
+      <article class="card">
+        <span class="kpi-label">Custo Simulado (Fora do DAS)</span>
+        <div class="kpi-value" id="res-custo-simulado">—</div>
+        <span class="hint" id="res-carga-simulada">Carga efetiva simulada: —</span>
+      </article>
+
+      <article class="card">
+        <span class="kpi-label">Créditos Estimados (IBS/CBS)</span>
+        <div class="kpi-value economia" id="res-creditos">—</div>
+        <span class="hint" id="res-saldo-credor">Saldo credor final: —</span>
+      </article>
+
+      <article class="card">
+        <span class="kpi-label">Impacto Anual Estimado</span>
+        <div class="kpi-value" id="res-impacto-anual">—</div>
+        <span class="hint" id="res-impacto-mensal">Impacto mensal médio: —</span>
+      </article>
+    </section>
+
+    <!-- Gráficos comparativos -->
+    <section class="grid-2" style="margin-bottom: 24px;">
+      <article class="card">
+        <h3>Comparativo de custo tributário total</h3>
+        <p class="hint">Cenário A (DAS atual) versus Cenário B (DAS remanescente + IBS/CBS líquido)</p>
+        <div class="chart-box">
+          <canvas id="chart-cenarios"></canvas>
+        </div>
+      </article>
+
+      <article class="card">
+        <h3>Evolução mensal no período analisado</h3>
+        <p class="hint">Comparação mês a mês entre custo atual e custo simulado</p>
+        <div class="chart-box">
+          <canvas id="chart-mensal"></canvas>
+        </div>
+      </article>
+    </section>
+
+    <!-- Principais fatores e tabela detalhada -->
+    <section class="grid-2" style="margin-bottom: 24px;">
+      <article class="card">
+        <h3>Principais fatores que influenciaram o resultado</h3>
+        <div class="factor-list" id="lista-fatores">
+          <div class="factor-item">
+            <div>
+              <strong>Composição do cálculo</strong>
+              <p>Os fatores detalhados (parcelas retiradas do DAS, débito de IBS/CBS e créditos aproveitados) serão listados aqui após a execução da simulação.</p>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="card">
+        <h3>Premissas, parâmetros e limitações</h3>
+        <p class="hint">Separação transparente entre dados informados, parâmetros tributários e hipóteses utilizadas.</p>
+        <ul id="lista-limitacoes" style="padding-left: 20px; color: var(--gray-600); font-size: 0.9rem;">
+          <li>Os parâmetros tributários oficiais e estimados utilizados constam no relatório PDF.</li>
+          <li>Quando alguma informação essencial estiver ausente, o sistema sinaliza a limitação em amarelo (inconclusivo).</li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- Detalhamento mensal -->
+    <section class="card">
+      <div class="card-header">
+        <div>
+          <h3>Detalhamento mensal da simulação</h3>
+          <p class="hint" style="margin:0;">Valores monetários e variação por competência analisada</p>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-enviar-email-2">Enviar relatório para meu e-mail</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-baixar-pdf-2">Baixar relatório em PDF</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Competência</th>
+              <th class="num-col">Receita Bruta</th>
+              <th class="num-col">DAS Atual</th>
+              <th class="num-col">DAS Remanescente</th>
+              <th class="num-col">Débito IBS/CBS</th>
+              <th class="num-col">Crédito Utilizado</th>
+              <th class="num-col">Custo Simulado</th>
+              <th class="num-col">Diferença</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-resultado-mensal">
+            <tr>
+              <td colspan="8" style="text-align:center; color: var(--gray-500); padding: 28px;">
+                Execute uma simulação na <a href="simulador.html">página de simulação</a> para preencher esta tabela.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top: 0;">
+        <span>Estimativa gerada com base nos dados informados e nas regras da Reforma Tributária.</span>
+        <a href="privacidade.html">Privacidade e LGPD</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador IBS/CBS no Simples Nacional — Reforma Tributária</title>
+  <meta name="description" content="Simule com base nos dados reais da sua empresa o impacto financeiro da opção pelo recolhimento de IBS e CBS fora do DAS no Simples Nacional." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <!-- Cabeçalho -->
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand" aria-label="Início — Simulador IBS/CBS">
+        <span class="brand-mark">IS</span>
+        <span>
+          Simulador IBS/CBS
+          <span class="brand-sub">Simples Nacional • Reforma Tributária</span>
+        </span>
+      </a>
+
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="index.html" class="active">Visão Geral</a>
+        <a href="#indicadores">Indicadores</a>
+        <a href="#como-funciona">Como Funciona</a>
+        <a href="privacidade.html">Privacidade &amp; LGPD</a>
+      </nav>
+
+      <div class="header-actions">
+        <a href="simulador.html" class="btn btn-primary btn-sm">Faça sua simulação gratuita</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero -->
+    <section class="hero">
+      <div class="container hero-grid">
+        <div>
+          <span class="eyebrow">Reforma Tributária • EC 132/2023 e LC 214/2025</span>
+          <h1>Recolher IBS e CBS fora do DAS reduz ou aumenta sua carga tributária?</h1>
+          <p class="hero-lead">
+            Simule, com base nos demonstrativos PGDAS-D e nas notas fiscais de entrada da sua empresa,
+            o impacto financeiro estimado da adesão ao regime regular de IBS e CBS para optantes pelo Simples Nacional.
+          </p>
+          <div class="hero-actions">
+            <a href="simulador.html" class="btn btn-primary btn-lg">Faça sua simulação gratuita</a>
+            <a href="#como-funciona" class="btn btn-outline-light btn-lg">Entenda como funciona</a>
+          </div>
+          <div class="hero-trust" aria-label="Compromissos de transparência e segurança">
+            <span>• Sem retenção permanente de PGDAS-D ou XMLs</span>
+            <span>• Estatísticas 100% anonimizadas (LGPD)</span>
+            <span>• Parâmetros e hipóteses transparentes</span>
+          </div>
+        </div>
+
+        <aside class="hero-card" aria-label="Comparativo resumido dos cenários">
+          <h3>O que a plataforma compara</h3>
+          <div class="hero-compare">
+            <div class="hero-scenario">
+              <strong>Cenário A — Situação atual (dentro do DAS)</strong>
+              <p>Tributos unificados no DAS, com alíquota efetiva progressiva do Simples Nacional e transferência limitada de créditos aos clientes.</p>
+            </div>
+            <div class="hero-scenario">
+              <strong>Cenário B — IBS e CBS fora do DAS (regime regular)</strong>
+              <p>Retirada de PIS/Cofins e da parcela de ICMS/ISS do DAS, com apuração não cumulativa de IBS e CBS e aproveitamento de créditos sobre aquisições.</p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Indicadores Consolidados por Segmento -->
+    <section id="indicadores" class="section">
+      <div class="container">
+        <div class="section-header">
+          <span class="eyebrow">Painel Estatístico Público</span>
+          <h2>Impacto médio consolidado por segmento</h2>
+          <p>
+            Os indicadores abaixo são calculados exclusivamente a partir de simulações válidas e anonimizadas enviadas por empresários.
+            Não exibimos números fictícios: grupos com quantidade insuficiente de participantes permanecem em consolidação para preservar a privacidade estatística.
+          </p>
+        </div>
+
+        <!-- Barra de resumo -->
+        <div class="stats-summary-bar" id="stats-summary">
+          <div>
+            <strong id="total-participantes">Em consolidação</strong>
+            <span>Empresas participantes com dados válidos e anonimizados</span>
+          </div>
+          <div>
+            <strong id="ano-referencia-painel">2033 (pleno)</strong>
+            <span>Ano de referência padrão das estatísticas</span>
+          </div>
+          <div>
+            <span class="badge badge-blue">Privacidade estatística: mínimo de 5 empresas por grupo</span>
+          </div>
+        </div>
+
+        <!-- Aviso de consolidação (exibido enquanto não houver amostra suficiente) -->
+        <div class="callout callout-info" id="aviso-consolidacao" style="margin-bottom: 24px;">
+          <div>
+            <strong>Resultados em consolidação:</strong> Ainda não há quantidade mínima de empresas participantes em todos os segmentos para divulgar médias públicas confiáveis. Participe com os dados da sua empresa para receber seu relatório individual e contribuir para o painel setorial anonimizado.
+          </div>
+        </div>
+
+        <!-- Cards dos 3 grandes grupos -->
+        <div class="grid-3" id="cards-segmentos">
+          <!-- Serviços -->
+          <article class="card card-hover kpi-card" data-segmento="servicos">
+            <div>
+              <div class="card-header">
+                <span class="kpi-label">Serviços</span>
+                <span class="badge badge-neutral" id="badge-servicos">Em consolidação</span>
+              </div>
+              <div class="kpi-value pendente" id="valor-servicos">Aguardando amostra mínima</div>
+              <p class="hint" id="desc-servicos">Prestadores de serviços tributados nos Anexos III, IV ou V do Simples Nacional.</p>
+            </div>
+            <div class="kpi-meta">
+              <span id="mediana-servicos">Mediana: —</span>
+              <span id="qtd-servicos">Participantes: —</span>
+            </div>
+          </article>
+
+          <!-- Varejo -->
+          <article class="card card-hover kpi-card" data-segmento="varejo">
+            <div>
+              <div class="card-header">
+                <span class="kpi-label">Varejo</span>
+                <span class="badge badge-neutral" id="badge-varejo">Em consolidação</span>
+              </div>
+              <div class="kpi-value pendente" id="valor-varejo">Aguardando amostra mínima</div>
+              <p class="hint" id="desc-varejo">Empresas comerciais com compras recorrentes de mercadorias e estoque.</p>
+            </div>
+            <div class="kpi-meta">
+              <span id="mediana-varejo">Mediana: —</span>
+              <span id="qtd-varejo">Participantes: —</span>
+            </div>
+          </article>
+
+          <!-- Misto -->
+          <article class="card card-hover kpi-card" data-segmento="misto">
+            <div>
+              <div class="card-header">
+                <span class="kpi-label">Misto (Comércio + Serviços)</span>
+                <span class="badge badge-neutral" id="badge-misto">Em consolidação</span>
+              </div>
+              <div class="kpi-value pendente" id="valor-misto">Aguardando amostra mínima</div>
+              <p class="hint" id="desc-misto">Empresas que atuam simultaneamente com venda de mercadorias e prestação de serviços.</p>
+            </div>
+            <div class="kpi-meta">
+              <span id="mediana-misto">Mediana: —</span>
+              <span id="qtd-misto">Participantes: —</span>
+            </div>
+          </article>
+        </div>
+
+        <!-- Gráficos Comparativos -->
+        <div class="grid-2" style="margin-top: 24px;">
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3>Comparativo entre segmentos</h3>
+                <p class="hint" style="margin:0;">Média e mediana do impacto percentual estimado</p>
+              </div>
+              <span class="badge badge-neutral">Serviços • Varejo • Misto</span>
+            </div>
+            <div class="chart-box" id="chart-comparativo-wrap">
+              <canvas id="chart-comparativo" style="display:none;"></canvas>
+              <div class="chart-empty" id="chart-comparativo-empty">
+                <strong>Gráfico em consolidação</strong>
+                Assim que os segmentos atingirem o mínimo estatístico de empresas participantes, o comparativo visual será exibido aqui automaticamente.
+              </div>
+            </div>
+          </section>
+
+          <section class="card">
+            <div class="card-header">
+              <div>
+                <h3>Evolução histórica dos indicadores</h3>
+                <p class="hint" style="margin:0;">Atualização contínua conforme novas simulações válidas</p>
+              </div>
+              <span class="badge badge-neutral">Série temporal</span>
+            </div>
+            <div class="chart-box" id="chart-evolucao-wrap">
+              <canvas id="chart-evolucao" style="display:none;"></canvas>
+              <div class="chart-empty" id="chart-evolucao-empty">
+                <strong>Histórico em formação</strong>
+                A curva de evolução será desenhada conforme novos meses de dados consolidados forem registrados na base anonimizada.
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </section>
+
+    <!-- Explicação simples sobre Reforma Tributária e Como Funciona -->
+    <section id="como-funciona" class="section section-alt">
+      <div class="container">
+        <div class="section-header centered">
+          <span class="eyebrow">Entenda o contexto e o passo a passo</span>
+          <h2>O que muda com o IBS e a CBS no Simples Nacional?</h2>
+          <p>
+            A Reforma Tributária substitui PIS, Cofins, ICMS e ISS pelo IBS (Imposto sobre Bens e Serviços) e pela CBS (Contribuição sobre Bens e Serviços).
+            Empresas do Simples poderão permanecer recolhendo tudo no DAS ou optar por apurar IBS e CBS "por fora", no regime regular.
+          </p>
+        </div>
+
+        <div class="grid-4">
+          <article class="card">
+            <div class="step-number">1</div>
+            <h3>Dados da empresa</h3>
+            <p>Informe segmento (Serviços, Varejo ou Misto), atividade econômica (CNAE), UF, município e o período de 1 a 12 meses.</p>
+          </article>
+
+          <article class="card">
+            <div class="step-number">2</div>
+            <h3>Demonstrativos PGDAS-D</h3>
+            <p>Envie os PDFs do PGDAS-D para extração automática ou preencha os valores mensais manualmente, com revisão obrigatória.</p>
+          </article>
+
+          <article class="card">
+            <div class="step-number">3</div>
+            <h3>Notas de entrada e créditos</h3>
+            <p>Importe arquivos XML (ou ZIP) das notas fiscais de entrada ou informe manualmente as aquisições geradoras de crédito.</p>
+          </article>
+
+          <article class="card">
+            <div class="step-number">4</div>
+            <h3>Relatório comparativo</h3>
+            <p>Compare o custo atual no DAS com o cenário fora do DAS, veja créditos estimados, fatores de impacto e baixe o relatório em PDF.</p>
+          </article>
+        </div>
+
+        <div style="text-align: center; margin-top: 36px;">
+          <a href="simulador.html" class="btn btn-primary btn-lg">Iniciar minha simulação gratuita</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacidade, LGPD e Aviso Legal -->
+    <section class="section">
+      <div class="container">
+        <div class="grid-2">
+          <article class="card">
+            <span class="eyebrow">Segurança e LGPD</span>
+            <h3>Como seus dados são utilizados e protegidos</h3>
+            <p>
+              Os demonstrativos PGDAS-D e os arquivos XML enviados são processados exclusivamente em memória para gerar a sua simulação e descartados imediatamente após o processamento — não ficam armazenados permanentemente.
+            </p>
+            <p>
+              Apenas indicadores percentuais estritamente anonimizados alimentam as médias públicas, mediante sua autorização. O armazenamento do seu e-mail para comunicações comerciais é separado, opcional e desmarcado por padrão.
+            </p>
+            <a href="privacidade.html" class="btn btn-secondary btn-sm">Ler política completa de privacidade</a>
+          </article>
+
+          <article class="card">
+            <span class="eyebrow">Transparência metodológica</span>
+            <h3>Natureza estimativa dos resultados</h3>
+            <p>
+              Os resultados apresentados pela plataforma são estimativas baseadas nos dados informados pela empresa, nos parâmetros tributários vigentes cadastrados no motor de cálculo e nas hipóteses metodológicas explicitadas em cada relatório.
+            </p>
+            <p>
+              A carga tributária efetiva depende de regulamentação complementar, classificação fiscal (NCM/NBS), regimes específicos e natureza das operações. Recomenda-se validar a decisão com um contador ou especialista tributário.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <h4>Simulador IBS/CBS no Simples Nacional</h4>
+          <p>
+            Plataforma de simulação financeira e análise estatística setorial sobre a opção pelo recolhimento de IBS e CBS fora do DAS conforme a Reforma Tributária brasileira.
+          </p>
+        </div>
+        <div>
+          <h4>Navegação</h4>
+          <ul class="footer-links">
+            <li><a href="index.html">Página Inicial</a></li>
+            <li><a href="simulador.html">Fazer Simulação</a></li>
+            <li><a href="resultado.html">Relatório Individual</a></li>
+            <li><a href="privacidade.html">Privacidade e LGPD</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Transparência</h4>
+          <ul class="footer-links">
+            <li><a href="#indicadores">Indicadores por Segmento</a></li>
+            <li><a href="#como-funciona">Metodologia de Cálculo</a></li>
+            <li><a href="privacidade.html#retencao">Política de Retenção de Arquivos</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer-bottom">
+        <span>© 2026 Simulador IBS/CBS — Simples Nacional. Estimativas sujeitas a validação contábil.</span>
+        <span>Conformidade com a LGPD (Lei nº 13.709/2018)</span>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>

@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulação Tributária — Simulador IBS/CBS no Simples Nacional</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a href="index.html" class="brand">
+        <span class="brand-mark">IS</span>
+        <span>
+          Simulador IBS/CBS
+          <span class="brand-sub">Simples Nacional • Reforma Tributária</span>
+        </span>
+      </a>
+      <nav class="main-nav" aria-label="Navegação principal">
+        <a href="index.html">Visão Geral</a>
+        <a href="simulador.html" class="active">Simulação</a>
+        <a href="privacidade.html">Privacidade &amp; LGPD</a>
+      </nav>
+      <div class="header-actions">
+        <a href="index.html" class="btn btn-secondary btn-sm">Voltar ao painel</a>
+      </div>
+    </div>
+  </header>
+
+  <section class="page-banner">
+    <div class="container">
+      <h1>Simulação de Impacto Tributário — IBS e CBS fora do DAS</h1>
+      <p>Preencha as 4 etapas abaixo com os dados reais da sua empresa. Seus demonstrativos PGDAS-D e arquivos XML são processados apenas para esta simulação e não ficam armazenados permanentemente.</p>
+    </div>
+  </section>
+
+  <main class="container" style="padding-bottom: 48px;">
+    <!-- Stepper -->
+    <nav class="stepper" aria-label="Etapas da simulação">
+      <button type="button" class="stepper-item active" data-step="1">
+        <span class="stepper-num">1</span>
+        <span>
+          <span class="stepper-title">Dados da empresa</span>
+          <span class="stepper-sub">Perfil e período</span>
+        </span>
+      </button>
+      <button type="button" class="stepper-item" data-step="2">
+        <span class="stepper-num">2</span>
+        <span>
+          <span class="stepper-title">PGDAS-D</span>
+          <span class="stepper-sub">Manual ou PDFs</span>
+        </span>
+      </button>
+      <button type="button" class="stepper-item" data-step="3">
+        <span class="stepper-num">3</span>
+        <span>
+          <span class="stepper-title">Entradas e créditos</span>
+          <span class="stepper-sub">Manual ou XML/ZIP</span>
+        </span>
+      </button>
+      <button type="button" class="stepper-item" data-step="4">
+        <span class="stepper-num">4</span>
+        <span>
+          <span class="stepper-title">Revisão e aceite</span>
+          <span class="stepper-sub">LGPD e cálculo</span>
+        </span>
+      </button>
+    </nav>
+
+    <form id="form-simulacao" novalidate>
+      <!-- =================================================================
+           ETAPA 1 — DADOS DA EMPRESA
+           ================================================================= -->
+      <section class="card wizard-panel active" id="step-1" aria-labelledby="titulo-step-1">
+        <div class="card-header">
+          <div>
+            <span class="eyebrow">Etapa 1 de 4</span>
+            <h2 id="titulo-step-1">Dados da empresa e período de análise</h2>
+            <p style="margin:0;">Essas informações contextualizam o enquadramento tributário e o segmento estatístico.</p>
+          </div>
+        </div>
+
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="nome-empresa">Nome da empresa <span class="hint">(opcional)</span></label>
+            <input type="text" id="nome-empresa" name="nomeEmpresa" placeholder="Ex.: Alfa Soluções Ltda" />
+            <span class="hint">Usado apenas para identificar o seu relatório PDF individual.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="email">E-mail <span class="required">*</span></label>
+            <input type="email" id="email" name="email" required placeholder="contato@empresa.com.br" />
+            <span class="hint">Necessário para enviar o relatório caso você solicite.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="segmento">Segmento de atuação <span class="required">*</span></label>
+            <select id="segmento" name="segmento" required>
+              <option value="">Selecione o segmento</option>
+              <option value="servicos">Serviços</option>
+              <option value="varejo">Varejo</option>
+              <option value="misto">Misto (comércio e serviços)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="cnae">Atividade econômica principal (CNAE) <span class="required">*</span></label>
+            <input type="text" id="cnae" name="cnae" required placeholder="Ex.: 6201-5/01 ou descrição da atividade" />
+          </div>
+
+          <div class="form-group">
+            <label for="uf">Estado (UF) <span class="required">*</span></label>
+            <select id="uf" name="uf" required>
+              <option value="">Selecione o estado</option>
+              <option value="AC">AC — Acre</option><option value="AL">AL — Alagoas</option>
+              <option value="AP">AP — Amapá</option><option value="AM">AM — Amazonas</option>
+              <option value="BA">BA — Bahia</option><option value="CE">CE — Ceará</option>
+              <option value="DF">DF — Distrito Federal</option><option value="ES">ES — Espírito Santo</option>
+              <option value="GO">GO — Goiás</option><option value="MA">MA — Maranhão</option>
+              <option value="MT">MT — Mato Grosso</option><option value="MS">MS — Mato Grosso do Sul</option>
+              <option value="MG">MG — Minas Gerais</option><option value="PA">PA — Pará</option>
+              <option value="PB">PB — Paraíba</option><option value="PR">PR — Paraná</option>
+              <option value="PE">PE — Pernambuco</option><option value="PI">PI — Piauí</option>
+              <option value="RJ">RJ — Rio de Janeiro</option><option value="RN">RN — Rio Grande do Norte</option>
+              <option value="RS">RS — Rio Grande do Sul</option><option value="RO">RO — Rondônia</option>
+              <option value="RR">RR — Roraima</option><option value="SC">SC — Santa Catarina</option>
+              <option value="SP">SP — São Paulo</option><option value="SE">SE — Sergipe</option>
+              <option value="TO">TO — Tocantins</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="municipio">Município <span class="required">*</span></label>
+            <input type="text" id="municipio" name="municipio" required placeholder="Ex.: São Paulo" />
+          </div>
+
+          <div class="form-group">
+            <label for="faturamento-medio">Faturamento mensal médio (R$) <span class="required">*</span></label>
+            <input type="number" id="faturamento-medio" name="faturamentoMedio" min="0" step="0.01" required placeholder="0,00" />
+          </div>
+
+          <div class="form-group">
+            <label for="qtd-meses">Período de análise (meses) <span class="required">*</span></label>
+            <select id="qtd-meses" name="qtdMeses" required>
+              <option value="1">1 mês</option>
+              <option value="2">2 meses</option>
+              <option value="3" selected>3 meses</option>
+              <option value="4">4 meses</option>
+              <option value="5">5 meses</option>
+              <option value="6">6 meses</option>
+              <option value="7">7 meses</option>
+              <option value="8">8 meses</option>
+              <option value="9">9 meses</option>
+              <option value="10">10 meses</option>
+              <option value="11">11 meses</option>
+              <option value="12">12 meses</option>
+            </select>
+            <span class="hint">Selecione de 1 a 12 meses de demonstrativos para compor a simulação.</span>
+          </div>
+
+          <div class="form-group">
+            <label for="ano-simulado">Ano de referência da Reforma Tributária</label>
+            <select id="ano-simulado" name="anoSimulado">
+              <option value="2033" selected>2033 — Vigência plena do IBS e CBS</option>
+              <option value="2032">2032 — Transição (40% IBS / 60% ICMS-ISS)</option>
+              <option value="2031">2031 — Transição (30% IBS / 70% ICMS-ISS)</option>
+              <option value="2030">2030 — Transição (20% IBS / 80% ICMS-ISS)</option>
+              <option value="2029">2029 — Transição (10% IBS / 90% ICMS-ISS)</option>
+              <option value="2027">2027 — Início da CBS plena (IBS 0,1%)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label for="reducao-aliquota">Regime de alíquota (LC 214/2025)</label>
+            <select id="reducao-aliquota" name="reducaoAliquota">
+              <option value="geral">Regime geral (sem redução)</option>
+              <option value="red30">Redução de 30% (profissões intelectuais regulamentadas)</option>
+              <option value="red60">Redução de 60% (saúde, educação e anexos LC 214/2025)</option>
+              <option value="zero">Alíquota zero (itens específicos previstos em lei)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <a href="index.html" class="btn btn-ghost">Cancelar</a>
+          <button type="button" class="btn btn-primary" data-next="2">Próxima etapa: PGDAS-D →</button>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ETAPA 2 — DEMONSTRATIVOS PGDAS-D
+           ================================================================= -->
+      <section class="card wizard-panel" id="step-2" aria-labelledby="titulo-step-2">
+        <div class="card-header">
+          <div>
+            <span class="eyebrow">Etapa 2 de 4</span>
+            <h2 id="titulo-step-2">Demonstrativos mensais do Simples Nacional (PGDAS-D)</h2>
+            <p style="margin:0;">Escolha entre importar os PDFs oficiais do PGDAS-D (até 12 meses) ou preencher os valores manualmente. Todos os valores extraídos podem ser revisados.</p>
+          </div>
+        </div>
+
+        <div class="segmented-control" role="tablist" aria-label="Modo de envio do PGDAS-D">
+          <button type="button" class="active" role="tab" aria-selected="true" data-mode="pgdas-pdf">Opção B — Envio de arquivos PDF</button>
+          <button type="button" role="tab" aria-selected="false" data-mode="pgdas-manual">Opção A — Preenchimento manual</button>
+        </div>
+
+        <!-- Upload de PDFs -->
+        <div id="pgdas-upload-area">
+          <label class="dropzone" for="input-pgdas-pdf">
+            <input type="file" id="input-pgdas-pdf" accept="application/pdf,.pdf" multiple class="sr-only" />
+            <div class="dropzone-icon" aria-hidden="true">PDF</div>
+            <strong>Clique para selecionar ou arraste os arquivos PDF do PGDAS-D</strong>
+            <span class="hint">Até 12 arquivos PDF • Processamento em memória sem armazenamento permanente</span>
+          </label>
+
+          <div class="file-list" id="lista-pdfs">
+            <!-- Itens renderizados dinamicamente ao anexar arquivos -->
+          </div>
+        </div>
+
+        <!-- Tabela estruturada para conferência / preenchimento manual -->
+        <div style="margin-top: 24px;">
+          <div class="card-header" style="margin-bottom: 12px;">
+            <div>
+              <h3>Valores mensais do PGDAS-D (revisão e edição)</h3>
+              <p class="hint" style="margin:0;">Informe a competência, a receita bruta e a composição do DAS por tributo.</p>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-add-mes">+ Adicionar mês</button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mês (AAAA-MM)</th>
+                  <th class="num-col">Receita Bruta (R$)</th>
+                  <th class="num-col">PIS (R$)</th>
+                  <th class="num-col">COFINS (R$)</th>
+                  <th class="num-col">ICMS (R$)</th>
+                  <th class="num-col">ISS (R$)</th>
+                  <th class="num-col">IRPJ/CSLL/CPP/IPI</th>
+                  <th>Ação</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-pgdas">
+                <tr>
+                  <td><input type="month" class="table-input" style="width: 140px; text-align:left;" aria-label="Competência" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="Receita Bruta" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="PIS" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="COFINS" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="ICMS" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="ISS" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="Demais tributos do DAS" /></td>
+                  <td><button type="button" class="btn btn-danger-ghost">Remover</button></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="btn btn-secondary" data-prev="1">← Voltar</button>
+          <button type="button" class="btn btn-primary" data-next="3">Próxima etapa: Entradas e Créditos →</button>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ETAPA 3 — NOTAS FISCAIS DE ENTRADA E CRÉDITOS TRIBUTÁRIOS
+           ================================================================= -->
+      <section class="card wizard-panel" id="step-3" aria-labelledby="titulo-step-3">
+        <div class="card-header">
+          <div>
+            <span class="eyebrow">Etapa 3 de 4</span>
+            <h2 id="titulo-step-3">Notas fiscais de entrada e créditos de IBS/CBS</h2>
+            <p style="margin:0;">Informe as compras e aquisições que podem gerar créditos no regime regular, importando XML/ZIP ou lançando os totais mensais.</p>
+          </div>
+        </div>
+
+        <div class="segmented-control" role="tablist" aria-label="Modo de envio das notas de entrada">
+          <button type="button" class="active" role="tab" aria-selected="true" data-mode="xml-upload">Opção B — Importação de XML / ZIP</button>
+          <button type="button" role="tab" aria-selected="false" data-mode="xml-manual">Opção A — Lançamento manual</button>
+        </div>
+
+        <!-- Upload de XML/ZIP -->
+        <div id="xml-upload-area">
+          <label class="dropzone" for="input-xml-files">
+            <input type="file" id="input-xml-files" accept=".xml,.zip,application/xml,text/xml,application/zip" multiple class="sr-only" />
+            <div class="dropzone-icon" aria-hidden="true">XML</div>
+            <strong>Selecione arquivos XML de notas fiscais de entrada ou pacotes ZIP</strong>
+            <span class="hint">Descompactação automática • Detecção de duplicidades por chave de acesso • Consolidação mensal</span>
+          </label>
+          <div class="file-list" id="lista-xmls"></div>
+        </div>
+
+        <!-- Consolidação mensal de créditos -->
+        <div style="margin-top: 24px;">
+          <h3>Consolidação mensal de aquisições (revisão)</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Mês</th>
+                  <th class="num-col">Aquisições Regime Regular (R$)</th>
+                  <th class="num-col">Aquisições do Simples (R$)</th>
+                  <th class="num-col">IBS/CBS Destacado (R$)</th>
+                  <th class="num-col">Total de Entradas (R$)</th>
+                </tr>
+              </thead>
+              <tbody id="tbody-entradas">
+                <tr>
+                  <td><input type="month" class="table-input" style="width: 140px; text-align:left;" aria-label="Competência das entradas" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="Aquisições de fornecedores do regime regular" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="Aquisições de fornecedores do Simples" /></td>
+                  <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" placeholder="0,00" aria-label="IBS/CBS destacado" /></td>
+                  <td class="num-col"><strong>R$ 0,00</strong></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="callout callout-info" style="margin-top: 20px;">
+          <div>
+            <strong>Regra de creditamento:</strong> Itens de uso e consumo pessoal não geram crédito de IBS/CBS. Aquisições de fornecedores do Simples geram crédito apenas do imposto efetivamente recolhido no Simples, conforme LC 214/2025.
+          </div>
+        </div>
+
+        <div class="wizard-footer">
+          <button type="button" class="btn btn-secondary" data-prev="2">← Voltar</button>
+          <button type="button" class="btn btn-primary" data-next="4">Próxima etapa: Revisão e Autorização →</button>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           ETAPA 4 — REVISÃO E AUTORIZAÇÃO (LGPD)
+           ================================================================= -->
+      <section class="card wizard-panel" id="step-4" aria-labelledby="titulo-step-4">
+        <div class="card-header">
+          <div>
+            <span class="eyebrow">Etapa 4 de 4</span>
+            <h2 id="titulo-step-4">Revisão dos dados e autorizações (LGPD)</h2>
+            <p style="margin:0;">Confira o resumo antes de processar a simulação e escolha suas preferências de privacidade.</p>
+          </div>
+        </div>
+
+        <div class="grid-3" id="resumo-revisao" style="margin-bottom: 24px;">
+          <div class="card" style="background: var(--gray-50);">
+            <span class="kpi-label">Perfil informado</span>
+            <p style="margin: 8px 0 0;" id="rev-empresa">Revise os dados preenchidos na Etapa 1.</p>
+          </div>
+          <div class="card" style="background: var(--gray-50);">
+            <span class="kpi-label">PGDAS-D consolidado</span>
+            <p style="margin: 8px 0 0;" id="rev-pgdas">Meses, receita bruta e DAS informados na Etapa 2.</p>
+          </div>
+          <div class="card" style="background: var(--gray-50);">
+            <span class="kpi-label">Entradas e créditos</span>
+            <p style="margin: 8px 0 0;" id="rev-entradas">Aquisições informadas ou importadas na Etapa 3.</p>
+          </div>
+        </div>
+
+        <h3>Autorizações de uso de dados</h3>
+
+        <label class="consent-card" for="consent-estatistica">
+          <input type="checkbox" id="consent-estatistica" name="consentimentoEstatistica" required />
+          <div>
+            <strong>1. Uso de dados anonimizados para estatísticas da plataforma <span class="required">*</span></strong>
+            <p>Autorizo a utilização dos resultados percentuais da minha simulação, de forma estritamente anonimizada (sem nome, CNPJ, e-mail ou valores absolutos), para compor as médias e estatísticas setoriais da plataforma.</p>
+          </div>
+        </label>
+
+        <label class="consent-card" for="consent-comercial">
+          <input type="checkbox" id="consent-comercial" name="consentimentoComercial" />
+          <div>
+            <strong>2. Recebimento de comunicações comerciais e ofertas de serviços <span class="badge badge-neutral">Opcional</span></strong>
+            <p>Autorizo o armazenamento do meu e-mail e segmento de atuação para receber conteúdos informativos, convites e ofertas comerciais relacionadas à Reforma Tributária. Você pode utilizar o simulador normalmente sem marcar esta opção e revogar o consentimento a qualquer momento.</p>
+          </div>
+        </label>
+
+        <div class="wizard-footer">
+          <button type="button" class="btn btn-secondary" data-prev="3">← Voltar</button>
+          <button type="submit" class="btn btn-primary btn-lg" id="btn-executar-simulacao">Executar simulação tributária</button>
+        </div>
+      </section>
+    </form>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-bottom" style="padding-top: 0;">
+        <span>Simulador IBS/CBS no Simples Nacional — Processamento temporário e seguro conforme LGPD.</span>
+        <a href="privacidade.html">Política de Privacidade</a>
+      </div>
+    </div>
+  </footer>
+</body>
+</html>
