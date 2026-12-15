@@ -1,0 +1,119 @@
+'use strict';
+(function () {
+  const fmtPct = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`);
+
+  async function carregarPainel() {
+    try {
+      const res = await fetch('/api/estatisticas?ano=2033');
+      if (!res.ok) return;
+      const data = await res.json();
+
+      const totalEl = document.getElementById('total-participantes');
+      if (totalEl) {
+        totalEl.textContent = data.totalParticipantes > 0
+          ? `${data.totalParticipantes} empresa(s)`
+          : 'Em consolidação';
+      }
+
+      const segs = ['servicos', 'varejo', 'misto'];
+      let algumConsolidado = false;
+      let todosConsolidados = true;
+
+      segs.forEach((seg) => {
+        const info = data.segmentos && data.segmentos[seg];
+        if (!info) return;
+        const badge = document.getElementById(`badge-${seg}`);
+        const valor = document.getElementById(`valor-${seg}`);
+        const med = document.getElementById(`mediana-${seg}`);
+        const qtd = document.getElementById(`qtd-${seg}`);
+
+        if (info.consolidado) {
+          algumConsolidado = true;
+          const cls = info.media < 0 ? 'economia' : info.media > 0 ? 'aumento' : 'inconclusivo';
+          if (badge) {
+            badge.className = `badge badge-${cls}`;
+            badge.textContent = info.media < 0 ? 'Redução média' : info.media > 0 ? 'Aumento médio' : 'Neutro';
+          }
+          if (valor) {
+            valor.className = `kpi-value ${cls}`;
+            valor.textContent = fmtPct(info.media);
+          }
+          if (med) med.textContent = `Mediana: ${fmtPct(info.mediana)}`;
+          if (qtd) qtd.textContent = `Participantes: ${info.participantes}`;
+        } else {
+          todosConsolidados = false;
+          if (qtd) qtd.textContent = `Participantes: ${info.participantes}/${info.minimoNecessario}`;
+        }
+      });
+
+      const aviso = document.getElementById('aviso-consolidacao');
+      if (aviso && todosConsolidados) aviso.style.display = 'none';
+
+      if (algumConsolidado && window.Chart) {
+        renderGraficoComparativo(data.segmentos);
+      }
+      if (data.evolucao && data.evolucao.length > 0 && window.Chart) {
+        renderGraficoEvolucao(data.evolucao);
+      }
+    } catch (_) {
+      // Mantém estado padrão de consolidação quando aberto estaticamente sem servidor
+    }
+  }
+
+  function renderGraficoComparativo(segmentos) {
+    const canvas = document.getElementById('chart-comparativo');
+    const empty = document.getElementById('chart-comparativo-empty');
+    if (!canvas) return;
+    canvas.style.display = 'block';
+    if (empty) empty.style.display = 'none';
+
+    const labels = ['Serviços', 'Varejo', 'Misto'];
+    const keys = ['servicos', 'varejo', 'misto'];
+    const medias = keys.map((k) => (segmentos[k] && segmentos[k].consolidado ? +(segmentos[k].media * 100).toFixed(2) : null));
+    const medianas = keys.map((k) => (segmentos[k] && segmentos[k].consolidado ? +(segmentos[k].mediana * 100).toFixed(2) : null));
+
+    new window.Chart(canvas, {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Média (%)', data: medias, backgroundColor: '#dc2626', borderRadius: 6 },
+          { label: 'Mediana (%)', data: medianas, backgroundColor: '#7f1d1d', borderRadius: 6 },
+        ],
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: (v) => `${v}%` } } },
+      },
+    });
+  }
+
+  function renderGraficoEvolucao(evolucao) {
+    const canvas = document.getElementById('chart-evolucao');
+    const empty = document.getElementById('chart-evolucao-empty');
+    if (!canvas) return;
+    canvas.style.display = 'block';
+    if (empty) empty.style.display = 'none';
+
+    const labels = evolucao.map((e) => e.mes);
+    new window.Chart(canvas, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label: 'Serviços (%)', data: evolucao.map((e) => (e.servicos != null ? +(e.servicos * 100).toFixed(2) : null)), borderColor: '#dc2626', tension: 0.25 },
+          { label: 'Varejo (%)', data: evolucao.map((e) => (e.varejo != null ? +(e.varejo * 100).toFixed(2) : null)), borderColor: '#059669', tension: 0.25 },
+          { label: 'Misto (%)', data: evolucao.map((e) => (e.misto != null ? +(e.misto * 100).toFixed(2) : null)), borderColor: '#d97706', tension: 0.25 },
+        ],
+      },
+      options: {
+        responsive: true,
+        plugins: { legend: { position: 'bottom' } },
+        scales: { y: { ticks: { callback: (v) => `${v}%` } } },
+      },
+    });
+  }
+
+  document.addEventListener('DOMContentLoaded', carregarPainel);
+})();
