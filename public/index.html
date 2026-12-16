@@ -66,38 +66,59 @@
           </div>
         </div>
 
-        <aside class="hero-card highlight-impact-panel" aria-label="Média geral de impacto tributário das simulações" aria-live="polite">
-          <div class="card-header" style="margin-bottom: 10px;">
-            <div>
-              <span class="kpi-label">Indicador Consolidado Geral</span>
-              <h3 style="margin: 2px 0 0;">Variação média de carga tributária</h3>
-            </div>
-            <span class="badge badge-neutral" id="hero-badge-geral">Em consolidação</span>
+        <aside class="hero-card termo-card" aria-label="Termômetro Real — Referência 2027" aria-live="polite">
+          <div class="termo-top">
+            <span class="termo-eyebrow" id="termo-header">TERMÔMETRO REAL • REF. 2027</span>
+            <span class="badge badge-neutral" id="termo-badge">Base em consolidação</span>
           </div>
 
-          <div class="highlight-impact-value pendente" id="hero-media-geral">Indicador em consolidação</div>
-          <p class="hint" id="hero-sub-geral" style="margin: 0 0 12px;">
-            Aguardando primeiras simulações válidas e anonimizadas (mínimo de 3 empresas).
+          <div class="termo-kpi-value pendente" id="termo-kpi-valor">Aguardando simulações</div>
+          <p class="termo-desc" id="termo-texto">
+            Nenhuma simulação válida registrada para 2027 até o momento. Faça a primeira simulação para iniciar o termômetro setorial em tempo real.
           </p>
 
-          <div class="highlight-segments-mini">
-            <div class="mini-seg">
-              <span>Serviços</span>
-              <strong id="hero-mini-servicos">—</strong>
+          <!-- Linha superior: 3 mini-cards -->
+          <div class="termo-grid-3">
+            <div class="termo-mini-card">
+              <span>Mediana</span>
+              <strong id="termo-mediana">—</strong>
             </div>
-            <div class="mini-seg">
-              <span>Varejo</span>
-              <strong id="hero-mini-varejo">—</strong>
+            <div class="termo-mini-card">
+              <span>Simulações válidas</span>
+              <strong id="termo-total">0</strong>
             </div>
-            <div class="mini-seg">
-              <span>Misto</span>
-              <strong id="hero-mini-misto">—</strong>
+            <div class="termo-mini-card">
+              <span>Base estatística</span>
+              <strong id="termo-base-status">Preliminar (0/5)</strong>
             </div>
           </div>
 
-          <div class="kpi-meta" style="margin-top: 12px; padding-top: 10px;">
-            <span id="hero-participantes-geral">Participantes válidos: 0/3</span>
-            <span>Base 100% anonimizada (LGPD)</span>
+          <!-- Barra de proporção Aumento vs. Redução -->
+          <div class="termo-bar-section">
+            <div class="termo-bar-labels">
+              <span class="termo-lbl-aumento" id="termo-lbl-aumento">▲ Aumento: 0% (0)</span>
+              <span class="termo-lbl-reducao" id="termo-lbl-reducao">▼ Redução: 0% (0)</span>
+            </div>
+            <div class="termo-bar-track" role="img" aria-label="Proporção entre simulações com aumento e redução de carga">
+              <div class="termo-bar-increase" id="termo-bar-increase" style="width: 0%;"></div>
+              <div class="termo-bar-decrease" id="termo-bar-decrease" style="width: 0%;"></div>
+            </div>
+          </div>
+
+          <!-- Linha inferior: 3 mini-cards por segmento -->
+          <div class="termo-grid-3 termo-grid-segs">
+            <div class="termo-mini-card">
+              <span>Serviços</span>
+              <strong id="termo-seg-servicos">0 emp.</strong>
+            </div>
+            <div class="termo-mini-card">
+              <span>Varejo</span>
+              <strong id="termo-seg-varejo">0 emp.</strong>
+            </div>
+            <div class="termo-mini-card">
+              <span>Misto</span>
+              <strong id="termo-seg-misto">0 emp.</strong>
+            </div>
           </div>
         </aside>
       </div>

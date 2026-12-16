@@ -1448,73 +1448,138 @@ summary:focus-visible {
   min-width: 0;
 }
 
-/* ---------- Painel de Destaque na Home (Média Geral) ---------- */
-.highlight-impact-panel {
-  border-color: var(--gray-300);
+/* ---------- Termômetro Real • Ref. 2027 (Hero Home) ---------- */
+.termo-card {
+  border: 1px solid var(--gray-300);
+  padding: 20px 22px;
 }
 
-.highlight-impact-value {
+.termo-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.termo-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--navy-800);
+}
+
+.termo-kpi-value {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: clamp(2rem, 3.6vw, 2.75rem);
+  font-size: clamp(1.9rem, 3.2vw, 2.55rem);
   font-weight: 700;
   line-height: 1.1;
   letter-spacing: -0.03em;
-  margin: 8px 0 6px;
+  margin: 4px 0 8px;
   color: var(--navy-900);
 }
 
-.highlight-impact-value.economia {
-  color: #0d6e4c;
-}
-
-.highlight-impact-value.aumento {
-  color: #b42318;
-}
-
-.highlight-impact-value.inconclusivo {
-  color: var(--amber-700);
-}
-
-.highlight-impact-value.pendente {
+.termo-kpi-value.economia { color: #0d6e4c; }
+.termo-kpi-value.aumento { color: #b42318; }
+.termo-kpi-value.inconclusivo { color: var(--amber-700); }
+.termo-kpi-value.pendente {
   font-family: var(--font-sans);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 700;
   color: var(--gray-600);
 }
 
-.highlight-segments-mini {
+.termo-desc {
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--gray-600);
+  margin: 0 0 14px;
+}
+
+.termo-grid-3 {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
 
-.mini-seg {
+.termo-mini-card {
   background: var(--gray-50);
   border: 1px solid var(--gray-200);
   border-radius: var(--radius-sm);
   padding: 8px 10px;
-  text-align: center;
 }
 
-.mini-seg span {
+.termo-mini-card span {
   display: block;
-  font-size: 0.74rem;
-  color: var(--gray-500);
+  font-size: 0.7rem;
   font-weight: 600;
+  color: var(--gray-500);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
 }
 
-.mini-seg strong {
+.termo-mini-card strong {
   display: block;
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
-  font-size: 0.92rem;
+  font-size: 0.88rem;
+  font-weight: 700;
   color: var(--navy-900);
   margin-top: 2px;
 }
 
-.mini-seg strong.economia { color: #0d6e4c; }
-.mini-seg strong.aumento { color: #b42318; }
+.termo-bar-section {
+  margin: 12px 0;
+}
+
+.termo-bar-labels {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  margin-bottom: 6px;
+}
+
+.termo-lbl-aumento { color: #b42318; }
+.termo-lbl-reducao { color: #0d6e4c; }
+
+.termo-bar-track {
+  display: flex;
+  width: 100%;
+  height: 9px;
+  border-radius: var(--radius-full);
+  background: var(--gray-200);
+  overflow: hidden;
+}
+
+.termo-bar-increase {
+  background: #c93b3b;
+  height: 100%;
+  transition: width 300ms ease;
+}
+
+.termo-bar-decrease {
+  background: #0f8a5f;
+  height: 100%;
+  transition: width 300ms ease;
+}
+
+.termo-grid-segs {
+  margin-top: 10px;
+}
+
+@media (max-width: 520px) {
+  .termo-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
 
 /* ---------- Bloco de Verificação de Segurança por E-mail (Etapa 4) ---------- */
 .verify-box {

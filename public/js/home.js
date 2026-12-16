@@ -23,36 +23,82 @@
         quorumBadge.textContent = `Privacidade estatística: mínimo de ${data.minimoPorGrupo} empresas por grupo`;
       }
 
-      // Painel de destaque na primeira dobra (média geral consolidada)
-      const heroVal = document.getElementById('hero-media-geral');
-      const heroBadge = document.getElementById('hero-badge-geral');
-      const heroSub = document.getElementById('hero-sub-geral');
-      const heroPart = document.getElementById('hero-participantes-geral');
-      const geral = data.geral;
-      if (geral && heroVal && heroBadge) {
-        if (geral.consolidado && geral.media != null) {
-          const isReducao = geral.media < 0;
-          const isAumento = geral.media > 0;
-          const cls = isReducao ? 'economia' : isAumento ? 'aumento' : 'inconclusivo';
-          heroVal.className = `highlight-impact-value ${cls}`;
-          heroVal.textContent = fmtPct(geral.media);
-          heroBadge.className = `badge badge-${cls}`;
-          heroBadge.textContent = isReducao ? 'Redução média estimada' : isAumento ? 'Aumento médio estimado' : 'Variação neutra';
-          if (heroSub) {
-            heroSub.textContent = `Mediana geral: ${fmtPct(geral.mediana)} • Baseada exclusivamente em simulações reais verificadas.`;
-          }
-          if (heroPart) heroPart.textContent = `Participantes válidos: ${geral.participantes} empresa(s)`;
-        } else {
-          heroVal.className = 'highlight-impact-value pendente';
-          heroVal.textContent = 'Indicador em consolidação';
-          heroBadge.className = 'badge badge-neutral';
-          heroBadge.textContent = 'Em consolidação';
-          if (heroSub) {
-            heroSub.textContent = `Indicador em consolidação — aguardando primeiras simulações válidas (quórum mínimo: ${geral.minimoNecessario} empresas).`;
-          }
-          if (heroPart) heroPart.textContent = `Participantes válidos: ${geral.participantes}/${geral.minimoNecessario}`;
+      // Painel "Termômetro Real • Ref. 2027"
+      const yearRef = data.yearRef || data.anoReferencia || 2027;
+      const quorum = data.quorumTarget || 5;
+      const totalSim = Number(data.totalSimulations ?? data.totalParticipantes ?? 0);
+      const meanPct = Number(data.meanDiffPct || 0);
+      const medianPct = Number(data.medianDiffPct || 0);
+      const incCount = Number(data.increaseCount || 0);
+      const incPct = Number(data.increasePct || 0);
+      const decCount = Number(data.decreaseCount || 0);
+      const decPct = Number(data.decreasePct || 0);
+
+      const fmtPct1 = (v) => `${v >= 0 ? '+' : ''}${Number(v).toFixed(1)}%`;
+      const fmtEmp = (n) => (n === 0 ? '0 emp.' : n < quorum ? `${n}/${quorum} emp.` : `${n} emp.`);
+
+      const setTxt = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+      setTxt('termo-header', `TERMÔMETRO REAL • REF. ${yearRef}`);
+
+      const termoBadge = document.getElementById('termo-badge');
+      const termoVal = document.getElementById('termo-kpi-valor');
+      const termoTexto = document.getElementById('termo-texto');
+
+      if (totalSim > 0) {
+        const isAumento = meanPct > 0;
+        const isReducao = meanPct < 0;
+        const cls = isAumento ? 'aumento' : isReducao ? 'economia' : 'inconclusivo';
+        if (termoBadge) {
+          termoBadge.className = `badge badge-${cls}`;
+          termoBadge.textContent = isAumento
+            ? '▲ Aumento médio estimado'
+            : isReducao
+              ? '▼ Redução média estimada'
+              : 'Impacto neutro estimado';
         }
+        if (termoVal) {
+          termoVal.className = `termo-kpi-value ${cls}`;
+          const seta = isAumento ? '▲ ' : isReducao ? '▼ ' : '';
+          termoVal.textContent = `${seta}${fmtPct1(meanPct)}`;
+        }
+        if (termoTexto) {
+          const palavraSim = totalSim === 1 ? 'simulação válida' : 'simulações válidas';
+          const sentido = isAumento ? 'aumento' : isReducao ? 'redução' : 'estabilidade';
+          termoTexto.textContent = `Com base em ${totalSim} ${palavraSim} (${yearRef}), estima-se ${sentido} médio na carga tributária ao recolher IBS/CBS fora do DAS.`;
+        }
+        setTxt('termo-mediana', fmtPct1(medianPct));
+      } else {
+        if (termoBadge) {
+          termoBadge.className = 'badge badge-neutral';
+          termoBadge.textContent = 'Base em consolidação';
+        }
+        if (termoVal) {
+          termoVal.className = 'termo-kpi-value pendente';
+          termoVal.textContent = 'Aguardando simulações';
+        }
+        if (termoTexto) {
+          termoTexto.textContent = `Nenhuma simulação válida registrada para ${yearRef} até o momento. Faça a primeira simulação para iniciar o termômetro setorial em tempo real.`;
+        }
+        setTxt('termo-mediana', '—');
       }
+
+      setTxt('termo-total', String(totalSim));
+      setTxt(
+        'termo-base-status',
+        totalSim >= quorum ? `Consolidada (${totalSim})` : `Preliminar (${totalSim}/${quorum})`
+      );
+      setTxt('termo-lbl-aumento', `▲ Aumento: ${incPct}% (${incCount})`);
+      setTxt('termo-lbl-reducao', `▼ Redução: ${decPct}% (${decCount})`);
+
+      const barInc = document.getElementById('termo-bar-increase');
+      const barDec = document.getElementById('termo-bar-decrease');
+      if (barInc) barInc.style.width = `${incPct}%`;
+      if (barDec) barDec.style.width = `${decPct}%`;
+
+      const segCounts = data.segments || {};
+      setTxt('termo-seg-servicos', fmtEmp(Number(segCounts['Serviços'] || 0)));
+      setTxt('termo-seg-varejo', fmtEmp(Number(segCounts.Varejo || 0)));
+      setTxt('termo-seg-misto', fmtEmp(Number(segCounts.Misto || 0)));
 
       const segs = ['servicos', 'varejo', 'misto'];
       let algumConsolidado = false;
@@ -65,7 +111,6 @@
         const valor = document.getElementById(`valor-${seg}`);
         const med = document.getElementById(`mediana-${seg}`);
         const qtd = document.getElementById(`qtd-${seg}`);
-        const mini = document.getElementById(`hero-mini-${seg}`);
 
         if (info.consolidado) {
           algumConsolidado = true;
@@ -78,15 +123,10 @@
             valor.className = `kpi-value ${cls}`;
             valor.textContent = fmtPct(info.media);
           }
-          if (mini) {
-            mini.className = cls;
-            mini.textContent = fmtPct(info.media);
-          }
           if (med) med.textContent = `Mediana: ${fmtPct(info.mediana)}`;
           if (qtd) qtd.textContent = `Participantes: ${info.participantes}`;
         } else {
           todosConsolidados = false;
-          if (mini) mini.textContent = `${info.participantes}/${info.minimoNecessario}`;
           if (qtd) qtd.textContent = `Participantes: ${info.participantes}/${info.minimoNecessario}`;
         }
       });

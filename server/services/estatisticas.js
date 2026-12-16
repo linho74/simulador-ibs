@@ -177,26 +177,58 @@ function obterPainelPublico(ano, params) {
 
   // Média consolidada geral (somente quando total de simulações válidas >= minGrupo)
   const todosVals = linhas.map((r) => r.impacto_percentual).sort((a, b) => a - b);
-  const geral = todosVals.length >= minGrupo
+  const totalSimulations = todosVals.length;
+  const quorumTarget = 5;
+  const meanRatio = totalSimulations > 0 ? mediaAparada(todosVals, minAparar, pctAparo) : null;
+  const medianRatio = totalSimulations > 0 ? mediana(todosVals) : null;
+  const meanDiffPct = meanRatio != null ? Math.round(meanRatio * 1000) / 10 : 0;
+  const medianDiffPct = medianRatio != null ? Math.round(medianRatio * 1000) / 10 : 0;
+  const increaseCount = linhas.filter((r) => r.impacto_percentual > 0).length;
+  const decreaseCount = linhas.filter((r) => r.impacto_percentual < 0).length;
+  const increasePct = totalSimulations > 0 ? Math.round((increaseCount / totalSimulations) * 100) : 0;
+  const decreasePct = totalSimulations > 0 ? Math.round((decreaseCount / totalSimulations) * 100) : 0;
+  const baseStatus = totalSimulations >= quorumTarget ? 'Consolidada' : 'Preliminar';
+
+  const segments = {
+    'Serviços': linhas.filter((r) => r.segmento === 'servicos').length,
+    Varejo: linhas.filter((r) => r.segmento === 'varejo').length,
+    Misto: linhas.filter((r) => r.segmento === 'misto').length,
+  };
+
+  const geral = totalSimulations >= minGrupo
     ? {
         consolidado: true,
-        participantes: todosVals.length,
+        participantes: totalSimulations,
         minimoNecessario: minGrupo,
-        media: Math.round(mediaAparada(todosVals, minAparar, pctAparo) * 10000) / 10000,
-        mediana: Math.round(mediana(todosVals) * 10000) / 10000,
+        media: Math.round(meanRatio * 10000) / 10000,
+        mediana: Math.round(medianRatio * 10000) / 10000,
       }
     : {
         consolidado: false,
-        participantes: todosVals.length,
+        participantes: totalSimulations,
         minimoNecessario: minGrupo,
         media: null,
         mediana: null,
       };
 
   return {
+    // Formato padronizado do Termômetro Real • Ref. 2027
+    yearRef: anoNum,
+    quorumTarget,
+    totalSimulations,
+    meanDiffPct,
+    medianDiffPct,
+    baseStatus,
+    increaseCount,
+    increasePct,
+    decreaseCount,
+    decreasePct,
+    segments,
+    updatedAt: new Date().toISOString(),
+    // Campos complementares para gráficos e cards por segmento
     anoReferencia: anoNum,
     minimoPorGrupo: minGrupo,
-    totalParticipantes: linhas.length,
+    totalParticipantes: totalSimulations,
     geral,
     segmentos: porSegmento,
     evolucao,

@@ -456,9 +456,23 @@ test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), ver
     assert.equal(bodyComToken.emailVerificado, true);
     assert.equal(bodyComToken.estatisticaRegistrada, true);
 
-    // 6. GET /api/stats/public inclui objeto geral
+    // 6. GET /api/stats/public inclui formato completo do Termômetro Real • Ref. 2027
     const resStats = await fetch(`http://127.0.0.1:${port}/api/stats/public?ano=2027`);
     const stats = await resStats.json();
+    assert.equal(stats.yearRef, 2027);
+    assert.equal(stats.quorumTarget, 5);
+    assert.equal(typeof stats.totalSimulations, 'number');
+    assert.equal(typeof stats.meanDiffPct, 'number');
+    assert.equal(typeof stats.medianDiffPct, 'number');
+    assert.ok(['Preliminar', 'Consolidada'].includes(stats.baseStatus));
+    assert.equal(typeof stats.increaseCount, 'number');
+    assert.equal(typeof stats.increasePct, 'number');
+    assert.equal(typeof stats.decreaseCount, 'number');
+    assert.equal(typeof stats.decreasePct, 'number');
+    assert.equal(typeof stats.segments['Serviços'], 'number');
+    assert.equal(typeof stats.segments.Varejo, 'number');
+    assert.equal(typeof stats.segments.Misto, 'number');
+    assert.ok(typeof stats.updatedAt === 'string');
     assert.ok(stats.geral);
     assert.equal(stats.geral.minimoNecessario, 3);
 
