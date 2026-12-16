@@ -532,3 +532,45 @@ test('TaxEngine (art. 53 LC 214/2025): veda compensação cruzada entre crédito
   assert.ok(rel.assumptions.some((h) => /art\.\s*53/i.test(h.texto)));
   assert.ok(rel.assumptions.some((h) => /art\.\s*57/i.test(h.texto)));
 });
+
+test('POST /api/report/send: valida e-mail e retorna configured:false quando Brevo e SMTP não estão configurados', async () => {
+  const origEnvKey = process.env.BREVO_API_KEY;
+  const origCfgKey = serverConfig.brevo.apiKey;
+  const origSmtp = serverConfig.smtp.host;
+  delete process.env.BREVO_API_KEY;
+  serverConfig.brevo.apiKey = null;
+  serverConfig.smtp.host = null;
+
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+
+  try {
+    const resInv = await fetch(`http://127.0.0.1:${port}/api/report/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'invalido', pdfBase64: 'JVBERi0xLjQ=' }),
+    });
+    assert.equal(resInv.status, 400);
+
+    const resUnconf = await fetch(`http://127.0.0.1:${port}/api/report/send`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: 'cliente@empresa.com.br',
+        companyName: 'Empresa Teste',
+        pdfBase64: 'data:application/pdf;base64,JVBERi0xLjQ=',
+        fileName: 'relatorio-teste.pdf',
+      }),
+    });
+    assert.equal(resUnconf.status, 503);
+    const body = await resUnconf.json();
+    assert.equal(body.configured, false);
+    assert.match(body.error, /Nenhum serviço de e-mail configurado/i);
+  } finally {
+    if (origEnvKey !== undefined) process.env.BREVO_API_KEY = origEnvKey;
+    serverConfig.brevo.apiKey = origCfgKey;
+    serverConfig.smtp.host = origSmtp;
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

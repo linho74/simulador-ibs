@@ -32,6 +32,9 @@
   </header>
 
   <main class="container" style="padding-top: 36px; padding-bottom: 56px;">
+    <!-- Feedback acessível de envio por e-mail / ações -->
+    <div id="email-feedback" aria-live="polite" style="display:none; margin-bottom:20px;"></div>
+
     <!-- Cabeçalho do relatório -->
     <div class="card-header" style="margin-bottom: 20px;">
       <div>
@@ -226,6 +229,7 @@
     </div>
   </footer>
   <script src="/vendor/chart.umd.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
   <script src="js/apiConfig.js" defer></script>
   <script src="js/resultado.js" defer></script>
 </body>

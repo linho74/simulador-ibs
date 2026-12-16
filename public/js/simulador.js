@@ -1005,6 +1005,7 @@
 
     const pacoteLocal = {
       nomeEmpresa: payload.empresa.nome || null,
+      email: payload.empresa.email || null,
       relatorio: relatorioLocal,
       servidorOffline: false,
       geradoEm: new Date().toISOString(),

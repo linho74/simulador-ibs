@@ -16,7 +16,7 @@ const { consultarCnpj } = require('./services/cnpj');
 const verificacaoEmail = require('./services/verificacaoEmail');
 
 const app = express();
-app.use(express.json({ limit: '5mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 // CORS para desenvolvimento local (Live Server em localhost / 127.0.0.1 / file://)
 app.use((req, res, next) => {
@@ -259,34 +259,154 @@ app.get('/api/simulacoes/:id/pdf', async (req, res) => {
   }
 });
 
-app.post('/api/simulacoes/:id/email', async (req, res) => {
-  try {
-    const reg = storage.obterSimulacaoTemp(req.params.id, req.body && req.body.token);
-    if (!reg) return res.status(404).json({ erro: 'Simulação não encontrada ou expirada.' });
-    const destino = (req.body && req.body.email) || reg.email;
-    if (!destino) return res.status(400).json({ erro: 'Informe o e-mail de destino.' });
-    if (!config.smtp.host) {
-      return res.status(503).json({
-        erro: 'Servidor SMTP não configurado neste ambiente. Utilize o botão "Baixar relatório em PDF".',
-      });
+async function enviarRelatorioPorEmail({ destino, nomeEmpresa, pdfBase64, fileName, summaryHtml }) {
+  const emailDestino = String(destino || '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailDestino)) {
+    const err = new Error('Informe um endereço de e-mail de destino válido.');
+    err.status = 400;
+    throw err;
+  }
+
+  const pureBase64 = pdfBase64
+    ? String(pdfBase64).replace(/^data:application\/pdf[^,]*,/i, '').trim()
+    : null;
+  const nomeAnexo = String(fileName || 'relatorio-simulacao-tributosimples.pdf').replace(/[^\w.-]/g, '_');
+
+  const brevoApiKey = process.env.BREVO_API_KEY || config.brevo.apiKey;
+  const brevoSenderEmail = process.env.BREVO_SENDER_EMAIL || '';
+  const brevoSenderName = process.env.BREVO_SENDER_NAME || config.brevo.senderName || 'TributoSimples';
+
+  // 1. Prioridade: API transacional v3 do Brevo (sem exigir SMTP_HOST)
+  if (brevoApiKey) {
+    if (!brevoSenderEmail) {
+      const err = new Error('BREVO_SENDER_EMAIL não configurado no arquivo .env. Configure um e-mail remetente verificado no Brevo ou utilize "Baixar relatório em PDF".');
+      err.status = 503;
+      err.configured = false;
+      throw err;
     }
-    const pdf = await gerarPdfRelatorio(reg.resultado, reg.nomeEmpresa);
+
+    const payload = {
+      sender: {
+        name: brevoSenderName,
+        email: brevoSenderEmail,
+      },
+      to: [{ email: emailDestino }],
+      subject: `Relatório de Simulação Tributária (IBS/CBS) — TributoSimples${nomeEmpresa ? ` (${nomeEmpresa})` : ''}`,
+      htmlContent: summaryHtml || '<p>Segue em anexo o relatório completo da sua simulação tributária no <strong>TributoSimples</strong>.</p>',
+    };
+
+    if (pureBase64) {
+      payload.attachment = [
+        {
+          content: pureBase64,
+          name: nomeAnexo,
+        },
+      ];
+    }
+
+    const brevoRes = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: {
+        accept: 'application/json',
+        'content-type': 'application/json',
+        'api-key': brevoApiKey,
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(12000),
+    });
+
+    if (!brevoRes.ok) {
+      const detail = await brevoRes.text().catch(() => '');
+      const err = new Error(`Falha ao enviar e-mail via Brevo (HTTP ${brevoRes.status}). ${detail.slice(0, 160)}`.trim());
+      err.status = 502;
+      throw err;
+    }
+
+    return { ok: true, provider: 'brevo', mensagem: `Relatório enviado com sucesso para ${emailDestino}.` };
+  }
+
+  // 2. Fallback: SMTP Nodemailer (se configurado)
+  if (config.smtp.host) {
     const transporter = nodemailer.createTransport({
       host: config.smtp.host,
       port: config.smtp.port,
       secure: config.smtp.secure,
       auth: config.smtp.user ? { user: config.smtp.user, pass: config.smtp.pass } : undefined,
     });
+    const attachments = pureBase64
+      ? [{ filename: nomeAnexo, content: Buffer.from(pureBase64, 'base64') }]
+      : [];
     await transporter.sendMail({
       from: config.smtp.from,
-      to: destino,
-      subject: 'Seu Relatório de Simulação — IBS e CBS no Simples Nacional',
-      text: 'Segue em anexo o relatório em PDF com a estimativa comparativa do recolhimento de IBS e CBS fora do DAS.',
-      attachments: [{ filename: 'relatorio-ibs-cbs.pdf', content: pdf }],
+      to: emailDestino,
+      subject: 'Relatório de Simulação Tributária (IBS/CBS) — TributoSimples',
+      html: summaryHtml || '<p>Segue em anexo o relatório completo da sua simulação tributária no <strong>TributoSimples</strong>.</p>',
+      attachments,
     });
-    res.json({ ok: true, mensagem: `Relatório enviado para ${destino}.` });
+    return { ok: true, provider: 'smtp', mensagem: `Relatório enviado com sucesso para ${emailDestino}.` };
+  }
+
+  // 3. Nenhum provedor configurado
+  const err = new Error("Nenhum serviço de e-mail configurado no servidor. Utilize o botão 'Baixar relatório em PDF'.");
+  err.status = 503;
+  err.configured = false;
+  throw err;
+}
+
+app.post('/api/report/send', async (req, res) => {
+  let pdfBase64 = req.body && req.body.pdfBase64 ? req.body.pdfBase64 : null;
+  try {
+    const { email, companyName, fileName, summaryHtml } = req.body || {};
+    const r = await enviarRelatorioPorEmail({
+      destino: email,
+      nomeEmpresa: companyName,
+      pdfBase64,
+      fileName,
+      summaryHtml,
+    });
+    res.json(r);
   } catch (e) {
-    res.status(500).json({ erro: 'Falha ao enviar e-mail: ' + e.message });
+    const status = e && e.status ? e.status : 500;
+    res.status(status).json({
+      configured: e && e.configured === false ? false : undefined,
+      erro: e.message || 'Falha ao enviar relatório por e-mail.',
+      error: e.message || 'Falha ao enviar relatório por e-mail.',
+    });
+  } finally {
+    // LGPD: descarte imediato do PDF em memória após o envio
+    pdfBase64 = null;
+    if (req.body) req.body.pdfBase64 = null;
+  }
+});
+
+app.post('/api/simulacoes/:id/email', async (req, res) => {
+  let pdfBase64 = req.body && req.body.pdfBase64 ? req.body.pdfBase64 : null;
+  try {
+    const reg = storage.obterSimulacaoTemp(req.params.id, req.body && req.body.token);
+    if (!reg) return res.status(404).json({ erro: 'Simulação não encontrada ou expirada.', error: 'Simulação não encontrada ou expirada.' });
+    const destino = (req.body && req.body.email) || reg.email;
+    if (!pdfBase64) {
+      const pdfBuf = await gerarPdfRelatorio(reg.resultado, reg.nomeEmpresa);
+      pdfBase64 = pdfBuf.toString('base64');
+    }
+    const r = await enviarRelatorioPorEmail({
+      destino,
+      nomeEmpresa: (req.body && req.body.companyName) || reg.nomeEmpresa,
+      pdfBase64,
+      fileName: (req.body && req.body.fileName) || `relatorio-ibs-cbs-${reg.id.slice(0, 8)}.pdf`,
+      summaryHtml: req.body && req.body.summaryHtml,
+    });
+    res.json(r);
+  } catch (e) {
+    const status = e && e.status ? e.status : 500;
+    res.status(status).json({
+      configured: e && e.configured === false ? false : undefined,
+      erro: e.message || 'Falha ao enviar e-mail.',
+      error: e.message || 'Falha ao enviar e-mail.',
+    });
+  } finally {
+    pdfBase64 = null;
+    if (req.body) req.body.pdfBase64 = null;
   }
 });
 

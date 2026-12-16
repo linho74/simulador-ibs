@@ -21,6 +21,27 @@
   const token = params.get('token');
   const modoLocal = params.get('modo') === 'local';
   const apiBase = window.API_BASE_URL || '';
+  let dadosAtuais = null;
+
+  function mostrarFeedbackEmail(mensagem, tipo = 'info') {
+    const box = document.getElementById('email-feedback');
+    if (!box) return;
+    const cls = tipo === 'success'
+      ? 'callout callout-economia'
+      : tipo === 'error'
+        ? 'callout callout-aumento'
+        : 'callout callout-info';
+    box.className = cls;
+    box.style.display = 'flex';
+    box.innerHTML = '';
+    const inner = document.createElement('div');
+    const strong = document.createElement('strong');
+    strong.textContent = tipo === 'success' ? 'Sucesso: ' : tipo === 'error' ? 'Atenção: ' : 'Status: ';
+    inner.appendChild(strong);
+    inner.appendChild(document.createTextNode(mensagem));
+    box.appendChild(inner);
+    box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
 
   function exibirAvisoOffline() {
     const el = document.getElementById('aviso-servidor-offline');
@@ -147,6 +168,7 @@
   }
 
   function renderizar(data) {
+    dadosAtuais = data;
     const rel = data.relatorio;
     const d = rel.declaredData || rel.dadosInformados || {};
     const op = rel.officialParams || {};
@@ -308,28 +330,172 @@
     });
   }
 
+  function construirPdfNoNavegador(rel, nomeEmpresa) {
+    if (!window.jspdf || typeof window.jspdf.jsPDF !== 'function' || !rel) return null;
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+    const r = rel.results || rel.resultados;
+    const d = rel.declaredData || rel.dadosInformados || {};
+    const op = rel.officialParams || {};
+
+    doc.setFillColor(15, 37, 68);
+    doc.rect(0, 0, 595, 76, 'F');
+    doc.setTextColor(255, 255, 255);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(16);
+    doc.text('TributoSimples — Relatório de Simulação (IBS/CBS)', 40, 34);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.text(`Simples Nacional • ${rel.referenciaNormativa || ('Ano ' + (rel.anoSimulado || '2027'))}`, 40, 54);
+
+    let y = 102;
+    doc.setTextColor(30, 41, 59);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    if (nomeEmpresa) {
+      doc.text(`Empresa: ${nomeEmpresa}`, 40, y);
+      y += 16;
+    }
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    doc.text(`Segmento: ${d.segmento || '—'} | CNAE: ${d.cnae || '—'} | Localidade: ${d.municipio || '—'}/${d.uf || '—'}`, 40, y);
+    y += 14;
+    doc.text(`Período: ${(d.competencias || []).join(', ') || '—'} (${d.quantidadeMeses || 0} mês(es))`, 40, y);
+    y += 22;
+
+    if (!r || rel.situacao !== 'calculado') {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(12);
+      doc.text('Resultado inconclusivo / dados insuficientes', 40, y);
+      return doc;
+    }
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(13);
+    doc.text(`Variação estimada: ${pctSigned(r.diffPct)} (${brl(r.diffPeriod)} no período)`, 40, y);
+    y += 22;
+
+    doc.setFontSize(10);
+    doc.text('Quadro Comparativo — Cenário A (DAS) vs. Cenário B (Simples Híbrido)', 40, y);
+    y += 16;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.2);
+
+    const linhas = [
+      `Receita Bruta no período: ${brl(r.revenueTotal)}`,
+      `Cenário A — DAS Atual: ${brl(r.dasTotal)} (carga: ${pctRatio(r.effectiveRateA)})`,
+      `Cenário B — DAS Residual: ${brl(r.dasResidual)} (dedução consumo: ${brl(r.dasConsumptionPortion)})`,
+      `Débito Bruto IBS + CBS: ${brl(r.grossIvaTotal)} (IBS ${brl(r.grossIbs)} + CBS ${brl(r.grossCbs)})`,
+      `Créditos Aproveitados (art. 53): ${brl(r.creditsUsed)} (IBS ${brl(r.creditsUsedIbs || 0)} + CBS ${brl(r.creditsUsedCbs || 0)})`,
+      `IBS/CBS Líquido fora do DAS: ${brl(r.netIvaOutside)} (IBS ${brl(r.netIbsOutside || 0)} + CBS ${brl(r.netCbsOutside || 0)})`,
+      `Total Tributário Cenário B: ${brl(r.simulatedTotal)} (carga: ${pctRatio(r.effectiveRateB)})`,
+      `Impacto mensal médio: ${brl(r.monthlyImpact)} | Impacto anual projetado: ${brl(r.annualImpact)}`,
+      `Parâmetros: IBS ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} | CBS ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'}`,
+    ];
+    if (r.accumulatedCredit > 0) {
+      linhas.push(`Saldo credor acumulado: ${brl(r.accumulatedCredit)} (IBS ${brl(r.accumulatedCreditIbs || 0)} | CBS ${brl(r.accumulatedCreditCbs || 0)})`);
+    }
+    linhas.forEach((l) => {
+      doc.text(`• ${l}`, 44, y);
+      y += 15;
+    });
+
+    y += 10;
+    doc.setFontSize(8.2);
+    doc.setTextColor(100, 116, 139);
+    doc.text('Estimativa baseada nos dados declarados e na EC 132/2023 e LC 214/2025. Recomenda-se validação contábil.', 40, y);
+    return doc;
+  }
+
+  function gerarResumoHtmlEmail(rel, nomeEmpresa) {
+    const r = rel && (rel.results || rel.resultados);
+    if (!r) return '<p>Segue em anexo o relatório da sua simulação tributária no <strong>TributoSimples</strong>.</p>';
+    return `
+      <div style="font-family:Inter,Arial,sans-serif;max-width:560px;color:#0f172a;">
+        <h2 style="color:#0f2544;margin-bottom:8px;">Relatório de Simulação Tributária — TributoSimples</h2>
+        ${nomeEmpresa ? `<p><strong>Empresa:</strong> ${escapeHtml(nomeEmpresa)}</p>` : ''}
+        <p>Segue em anexo o relatório completo em PDF comparando o <strong>Cenário A (DAS Atual)</strong> e o <strong>Cenário B (Simples Híbrido — IBS/CBS fora do DAS)</strong>.</p>
+        <ul>
+          <li><strong>DAS Atual (Cenário A):</strong> ${brl(r.dasTotal)}</li>
+          <li><strong>Custo Simulado (Cenário B):</strong> ${brl(r.simulatedTotal)}</li>
+          <li><strong>Variação estimada:</strong> ${pctSigned(r.diffPct)} (${brl(r.monthlyImpact)}/mês • ${brl(r.annualImpact)}/ano)</li>
+        </ul>
+        <p style="font-size:12px;color:#64748b;">Processamento em conformidade com a LGPD — nenhum arquivo fiscal é armazenado permanentemente.</p>
+      </div>
+    `;
+  }
+
   function baixarPdf() {
     if (id && token && !modoLocal) {
       window.location.href = `${apiBase}/api/simulacoes/${encodeURIComponent(id)}/pdf?token=${encodeURIComponent(token)}`;
       return;
     }
+    if (dadosAtuais && dadosAtuais.relatorio) {
+      const doc = construirPdfNoNavegador(dadosAtuais.relatorio, dadosAtuais.nomeEmpresa);
+      if (doc) {
+        doc.save('relatorio-simulacao-tributosimples.pdf');
+        return;
+      }
+    }
     window.print();
   }
 
   async function enviarEmail() {
-    if (!id || !token || modoLocal) {
-      return alert('O servidor de envio de e-mail está offline no momento. Utilize o botão "Baixar relatório em PDF" para salvar/imprimir o relatório localmente.');
+    if (!dadosAtuais || !dadosAtuais.relatorio) {
+      mostrarFeedbackEmail('Execute uma simulação primeiro antes de enviar o relatório por e-mail.', 'error');
+      return;
     }
+
+    let emailDestino = dadosAtuais.email || '';
+    if (!emailDestino) {
+      try {
+        const local = JSON.parse(sessionStorage.getItem('simulador_resultado_local') || '{}');
+        emailDestino = local.email || '';
+      } catch (_) { /* noop */ }
+    }
+    if (!emailDestino) {
+      emailDestino = (window.prompt('Informe o e-mail de destino para receber o relatório em PDF:') || '').trim();
+      if (!emailDestino) return;
+    }
+
+    const btns = [document.getElementById('btn-enviar-email'), document.getElementById('btn-enviar-email-2')].filter(Boolean);
+    const textosOriginais = btns.map((b) => b.textContent);
+    btns.forEach((b) => { b.disabled = true; b.textContent = 'Enviando PDF...'; });
+    mostrarFeedbackEmail('Gerando PDF em memória e enviando por e-mail...', 'info');
+
+    let pdfBase64 = null;
     try {
-      const res = await fetch(`${apiBase}/api/simulacoes/${encodeURIComponent(id)}/email`, {
+      const doc = construirPdfNoNavegador(dadosAtuais.relatorio, dadosAtuais.nomeEmpresa);
+      if (doc) {
+        pdfBase64 = doc.output('datauristring').replace(/^data:application\/pdf[^,]*,/i, '');
+      }
+
+      const fileName = 'relatorio-simulacao-tributosimples.pdf';
+      const summaryHtml = gerarResumoHtmlEmail(dadosAtuais.relatorio, dadosAtuais.nomeEmpresa);
+
+      const endpoint = (id && token && !modoLocal)
+        ? `${apiBase}/api/simulacoes/${encodeURIComponent(id)}/email`
+        : `${apiBase}/api/report/send`;
+
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ token }),
+        body: JSON.stringify({
+          token: token || undefined,
+          email: emailDestino,
+          companyName: dadosAtuais.nomeEmpresa || '',
+          pdfBase64,
+          fileName,
+          summaryHtml,
+        }),
       });
-      const data = await lerJsonSeguro(res, 'Não foi possível enviar o e-mail.');
-      alert(data.mensagem);
+      const data = await lerJsonSeguro(res, 'Não foi possível enviar o relatório por e-mail. Utilize o botão "Baixar relatório em PDF".');
+      mostrarFeedbackEmail(data.mensagem || `Relatório enviado com sucesso para ${emailDestino}.`, 'success');
     } catch (e) {
-      alert(e.message);
+      mostrarFeedbackEmail(e && e.message ? e.message : 'Falha ao enviar e-mail.', 'error');
+    } finally {
+      pdfBase64 = null;
+      btns.forEach((b, i) => { b.disabled = false; b.textContent = textosOriginais[i]; });
     }
   }
 
