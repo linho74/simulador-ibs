@@ -9,16 +9,16 @@
   },
   "aliquotas_referencia": {
     "cbs": {
-      "valor": 0.088,
+      "valor": 0.104,
       "status": "estimativa",
-      "fonte": "Estimativa de alíquota de referência divulgada pelo Ministério da Fazenda (2024) para a CBS. A alíquota de referência oficial é fixada por Resolução do Senado Federal (LC 214/2025).",
-      "observacao": "Substituir pelo valor fixado em Resolução do Senado para o ano simulado."
+      "fonte": "Parâmetro de referência editável da transição (CBS = 10,40%, LC 214/2025). Substituir pelo valor oficial fixado por Resolução do Senado.",
+      "observacao": "Alíquota de referência editável pelo especialista tributário."
     },
     "ibs": {
       "valor": 0.177,
       "status": "estimativa",
-      "fonte": "Estimativa de alíquota de referência divulgada pelo Ministério da Fazenda (2024) para o IBS (estadual + municipal). Alíquotas efetivas são fixadas por cada Estado/Município.",
-      "observacao": "A alíquota efetiva varia por ente federativo; a simulação usa a referência nacional."
+      "fonte": "Estimativa de alíquota de referência plena do IBS (estadual + municipal). Na transição 2027, utiliza-se 0,10% (totalizando 10,50% com a CBS).",
+      "observacao": "A alíquota efetiva varia por ente federativo e ano de transição."
     }
   },
   "sensibilidade": {
@@ -44,8 +44,8 @@
   "transicao": {
     "fonte": "EC 132/2023 (art. 125 a 129 do ADCT) e LC 214/2025. Redução de ICMS/ISS: 10% (2029), 20% (2030), 30% (2031), 40% (2032), extinção em 2033 — oficial. Proporção do IBS em relação à referência plena nos anos 2029-2032 — hipótese (espelha a redução do ICMS/ISS). IBS de 0,1% e redução de 0,1 p.p. da CBS em 2027-2028 — a validar.",
     "anos": {
-      "2027": { "cbs_fator": 1, "cbs_reducao_pp": 0.001, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
-      "2028": { "cbs_fator": 1, "cbs_reducao_pp": 0.001, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
+      "2027": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
+      "2028": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": 0.001, "ibs_fator": null, "icms_iss_fator": 1, "status": "estimativa" },
       "2029": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.1, "icms_iss_fator": 0.9, "status": "hipotese" },
       "2030": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.2, "icms_iss_fator": 0.8, "status": "hipotese" },
       "2031": { "cbs_fator": 1, "cbs_reducao_pp": 0, "ibs_aliquota_fixa": null, "ibs_fator": 0.3, "icms_iss_fator": 0.7, "status": "hipotese" },

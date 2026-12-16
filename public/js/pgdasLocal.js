@@ -81,7 +81,65 @@
     return null;
   }
 
-  function interpretarLinhasPgdas(linhas) {
+  function normalizarCompetencia(ano, mes) {
+    const a = Number(ano);
+    const m = Number(mes);
+    if (!Number.isInteger(a) || a < 2000 || a > 2099) return null;
+    if (!Number.isInteger(m) || m < 1 || m > 12) return null;
+    return `${a}-${String(m).padStart(2, '0')}`;
+  }
+
+  /**
+   * Extrai o Período de Apuração (PA) em ordem de prioridade:
+   * a) Rótulo explícito "Período de Apuração" / "PA" (MM/AAAA ou 01/MM/AAAA)
+   * b) Intervalo de datas do período (01/MM/AAAA a 28..31/MM/AAAA)
+   * c) Ocorrência isolada de MM/AAAA válida (ignorando datas de emissão/transmissão)
+   * d) Fallback pelo nome do arquivo PDF (2026-01, 2026_01, 01-2026, 01.2026, 202601)
+   */
+  function extrairCompetencia(textoOriginal, nomeArquivo) {
+    const texto = String(textoOriginal || '').replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+
+    // a) Rótulo explícito Período de Apuração / PA / Competência
+    const padroesA = [
+      /Per[ií]odo\s+de\s+Apura[cç][aã]o(?:\s*\(PA\))?[\s:.-]*(?:01\/)?(0[1-9]|1[0-2])\/(20\d{2})/i,
+      /\bPA[\s:.-]*(?:01\/)?(0[1-9]|1[0-2])\/(20\d{2})/i,
+      /Compet[eê]ncia[\s:.-]*(0[1-9]|1[0-2])\/(20\d{2})/i,
+    ];
+    for (const re of padroesA) {
+      const m = texto.match(re);
+      if (m) return normalizarCompetencia(m[2], m[1]);
+    }
+
+    // b) Intervalo de datas do período (01/MM/AAAA a DD/MM/AAAA)
+    const mIntervalo = texto.match(/01\/(0[1-9]|1[0-2])\/(20\d{2})\s+(?:a|at[eé]|-)\s+\d{2}\/\1\/\2/i);
+    if (mIntervalo) {
+      return normalizarCompetencia(mIntervalo[2], mIntervalo[1]);
+    }
+
+    // c) Ocorrência isolada de MM/AAAA válida, ignorando contexto de emissão/transmissão quando houver outra
+    const reIsolado = /(?:^|[^\d/])(0[1-9]|1[0-2])\/(20\d{2})(?=[^\d/]|$)/g;
+    const candidatos = [];
+    let match;
+    while ((match = reIsolado.exec(texto)) !== null) {
+      const trecho = texto.slice(Math.max(0, match.index - 28), match.index);
+      const segmentoLocal = trecho.split(/[|;.\n]/).pop() || trecho;
+      const ehEmissao = /emitid|transmiss|gerad|data\/hora|impress|autentica/i.test(segmentoLocal);
+      candidatos.push({ comp: normalizarCompetencia(match[2], match[1]), ehEmissao });
+    }
+    const preferido = candidatos.find((c) => !c.ehEmissao && c.comp) || candidatos.find((c) => c.comp);
+    if (preferido) return preferido.comp;
+
+    // d) Fallback pelo nome do arquivo PDF
+    const nome = String(nomeArquivo || '');
+    const mNomeAnoMes = nome.match(/(?:^|\D)(20\d{2})[-_.\s]?(0[1-9]|1[0-2])(?:\D|$)/);
+    if (mNomeAnoMes) return normalizarCompetencia(mNomeAnoMes[1], mNomeAnoMes[2]);
+    const mNomeMesAno = nome.match(/(?:^|\D)(0[1-9]|1[0-2])[-_.\s](20\d{2})(?:\D|$)/);
+    if (mNomeMesAno) return normalizarCompetencia(mNomeMesAno[2], mNomeMesAno[1]);
+
+    return null;
+  }
+
+  function interpretarLinhasPgdas(linhas, nomeArquivo) {
     const avisos = [];
     const texto = linhas.join('\n');
     const out = {
@@ -95,11 +153,10 @@
     };
 
     // 1. Competência (MM/AAAA -> AAAA-MM)
-    const mPa = texto.match(/Per[ií]odo\s+de\s+Apura[cç][aã]o[^0-9]{0,25}(\d{2})\/(\d{4})/i)
-      || texto.match(/\bPA[:\s]+(\d{2})\/(\d{4})/i)
-      || texto.match(/Compet[eê]ncia[^0-9]{0,20}(\d{2})\/(\d{4})/i);
-    if (mPa) out.competencia = `${mPa[2]}-${mPa[1]}`;
-    else avisos.push('Período de apuração (MM/AAAA) não identificado.');
+    out.competencia = extrairCompetencia(texto, nomeArquivo);
+    if (!out.competencia) {
+      avisos.push('Período de apuração (MM/AAAA) não identificado — selecione o mês manualmente.');
+    }
 
     // 2. Receita Bruta do Período (RPA)
     const linhaRpa = linhas.find((l) => /Receita\s+Bruta\s+do\s+PA\s*\(RPA\)|Receita\s+Bruta\s+do\s+Per[ií]odo/i.test(l));
@@ -235,7 +292,7 @@
         };
       }
 
-      const resultado = interpretarLinhasPgdas(linhas);
+      const resultado = interpretarLinhasPgdas(linhas, file.name);
       const pareceSimples = /Simples\s+Nacional|PGDAS/i.test(linhas.join(' '));
       if (!pareceSimples) {
         resultado.avisos.unshift('O documento não parece ser um demonstrativo PGDAS-D. Revise os valores preenchidos.');
@@ -260,8 +317,17 @@
     }
   }
 
-  global.PgdasLocalParser = {
+  const api = {
     extrairPgdasLocal,
     interpretarLinhasPgdas,
+    extrairCompetencia,
+    normalizarCompetencia,
   };
-})(window);
+
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+  if (global) {
+    global.PgdasLocalParser = api;
+  }
+})(typeof window !== 'undefined' ? window : globalThis);

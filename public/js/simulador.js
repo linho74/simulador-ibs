@@ -3,7 +3,205 @@
   let stepAtual = 1;
   let paramsReferencia = null;
   let paramsEditadosManualmente = false;
+  let ultimoCnpjConsultado = '';
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  function escapeHtml(str) {
+    return String(str ?? '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function mascararCnpj(valor) {
+    const d = String(valor || '').replace(/\D/g, '').slice(0, 14);
+    return d
+      .replace(/^(\d{2})(\d)/, '$1.$2')
+      .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+      .replace(/\.(\d{3})(\d)/, '.$1/$2')
+      .replace(/(\d{4})(\d)/, '$1-$2');
+  }
+
+  function validarCnpj(raw) {
+    const cnpj = String(raw || '').replace(/\D/g, '');
+    if (cnpj.length !== 14 || /^(\d)\1{13}$/.test(cnpj)) return false;
+    const calc = (base, pesos) => {
+      let s = 0;
+      for (let i = 0; i < pesos.length; i++) s += Number(base[i]) * pesos[i];
+      const r = s % 11;
+      return r < 2 ? 0 : 11 - r;
+    };
+    const d1 = calc(cnpj.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    if (d1 !== Number(cnpj[12])) return false;
+    const d2 = calc(cnpj.slice(0, 13), [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+    return d2 === Number(cnpj[13]);
+  }
+
+  function sugerirSegmentoLocal(cnaeCod, secList = []) {
+    const classif = (cod) => {
+      const d = Number(String(cod || '').replace(/\D/g, '').slice(0, 2));
+      if (!Number.isFinite(d)) return null;
+      if (d >= 45 && d <= 47) return 'varejo';
+      if (d >= 49) return 'servicos';
+      return null;
+    };
+    const p = classif(cnaeCod);
+    const secs = new Set((secList || []).map((c) => classif(typeof c === 'object' ? c.codigo : c)).filter(Boolean));
+    if ((p === 'varejo' && secs.has('servicos')) || (p === 'servicos' && secs.has('varejo'))) return 'misto';
+    return p || (secs.has('varejo') ? 'varejo' : secs.has('servicos') ? 'servicos' : 'misto');
+  }
+
+  function formatarCnaeLocal(codigo) {
+    const d = String(codigo || '').replace(/\D/g, '');
+    if (d.length === 7) return `${d.slice(0, 4)}-${d[4]}/${d.slice(5)}`;
+    return String(codigo || '').trim();
+  }
+
+  function definirStatusCnpj(texto, tipo = 'neutral') {
+    const statusEl = document.getElementById('cnpj-status');
+    if (!statusEl) return;
+    statusEl.textContent = texto;
+    statusEl.style.color = tipo === 'error'
+      ? 'var(--red-700)'
+      : tipo === 'success'
+        ? 'var(--green-700)'
+        : 'var(--gray-500)';
+  }
+
+  function fetchComTimeout(url, ms = 6000) {
+    const opts = { headers: { Accept: 'application/json' } };
+    if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+      opts.signal = AbortSignal.timeout(ms);
+    }
+    return fetch(url, opts);
+  }
+
+  async function buscarDadosCnpj(forcar = false) {
+    const input = document.getElementById('cnpj');
+    const btn = document.getElementById('btn-buscar-cnpj');
+    if (!input) return;
+
+    const cleanCnpj = input.value.replace(/\D/g, '');
+    if (!cleanCnpj) {
+      definirStatusCnpj('Informe um CNPJ com 14 dígitos para consultar.', 'error');
+      return;
+    }
+    if (cleanCnpj.length !== 14 || !validarCnpj(cleanCnpj)) {
+      definirStatusCnpj('CNPJ inválido — verifique os dígitos informados.', 'error');
+      return;
+    }
+    if (!forcar && cleanCnpj === ultimoCnpjConsultado) return;
+    ultimoCnpjConsultado = cleanCnpj;
+
+    if (btn) { btn.disabled = true; btn.textContent = 'Buscando CNPJ...'; }
+    definirStatusCnpj('Buscando CNPJ...', 'neutral');
+
+    const apiBase = window.API_BASE_URL || '';
+    let dados = null;
+    let ultimoStatus = null;
+
+    try {
+      // 1. Tenta rota local do backend (/api/cnpj/:cleanCnpj)
+      try {
+        const res = await fetchComTimeout(`${apiBase}/api/cnpj/${cleanCnpj}`, 6000);
+        const isJson = (res.headers.get('content-type') || '').toLowerCase().includes('application/json');
+        if (res.ok && isJson) {
+          const j = await res.json();
+          if (j && (j.razaoSocial || j.nomeFantasia || j.cnaeCodigo)) {
+            dados = j;
+          }
+        }
+      } catch (_) {
+        // Backend offline ou inacessível — segue para fallback BrasilAPI
+      }
+
+      // 2. Fallback direto no navegador para BrasilAPI pública
+      if (!dados) {
+        try {
+          const resBr = await fetchComTimeout(`https://brasilapi.com.br/api/cnpj/v1/${cleanCnpj}`, 6000);
+          ultimoStatus = resBr.status;
+          if (resBr.ok) {
+            const br = await resBr.json();
+            const cnaeCod = formatarCnaeLocal(br.cnae_fiscal);
+            dados = {
+              razaoSocial: String(br.razao_social || '').trim(),
+              nomeFantasia: String(br.nome_fantasia || '').trim(),
+              cnaeCodigo: cnaeCod,
+              cnaeFormatado: br.cnae_fiscal_descricao ? `${cnaeCod} — ${br.cnae_fiscal_descricao}` : cnaeCod,
+              uf: String(br.uf || '').trim().toUpperCase(),
+              municipio: String(br.municipio || '').trim(),
+              segmentoSugerido: sugerirSegmentoLocal(cnaeCod, br.cnaes_secundarios),
+              fonte: 'BrasilAPI',
+            };
+          }
+        } catch (_) {
+          // Segue para segundo fallback (publica.cnpj.ws)
+        }
+      }
+
+      // 3. Segundo fallback: publica.cnpj.ws (quando BrasilAPI retornar 404, 429 ou falhar)
+      if (!dados) {
+        try {
+          const resWs = await fetchComTimeout(`https://publica.cnpj.ws/cnpj/${cleanCnpj}`, 6000);
+          if (resWs.ok) {
+            const ws = await resWs.json();
+            const est = (ws && ws.estabelecimento) || {};
+            const atv = est.atividade_principal || {};
+            const cnaeCod = formatarCnaeLocal(atv.id || atv.subclasse || atv.codigo);
+            const secs = Array.isArray(est.atividades_secundarias)
+              ? est.atividades_secundarias.map((a) => ({ codigo: a.id || a.subclasse || a.codigo }))
+              : [];
+            dados = {
+              razaoSocial: String(ws.razao_social || '').trim(),
+              nomeFantasia: String(est.nome_fantasia || '').trim(),
+              cnaeCodigo: cnaeCod,
+              cnaeFormatado: atv.descricao ? `${cnaeCod} — ${atv.descricao}` : cnaeCod,
+              uf: String((est.estado && est.estado.sigla) || '').trim().toUpperCase(),
+              municipio: String((est.cidade && est.cidade.nome) || '').trim(),
+              segmentoSugerido: sugerirSegmentoLocal(cnaeCod, secs),
+              fonte: 'CNPJ.ws',
+            };
+          } else {
+            ultimoStatus = resWs.status;
+          }
+        } catch (_) {
+          // Todas as fontes falharam
+        }
+      }
+
+      if (dados && (dados.razaoSocial || dados.nomeFantasia || dados.cnaeCodigo)) {
+        const nomeEl = document.getElementById('nome-empresa');
+        const cnaeEl = document.getElementById('cnae');
+        const ufEl = document.getElementById('uf');
+        const munEl = document.getElementById('municipio');
+        const segEl = document.getElementById('segmento');
+
+        if (nomeEl && (dados.nomeFantasia || dados.razaoSocial)) nomeEl.value = dados.nomeFantasia || dados.razaoSocial;
+        if (cnaeEl && (dados.cnaeFormatado || dados.cnaeCodigo)) cnaeEl.value = dados.cnaeFormatado || dados.cnaeCodigo;
+        if (ufEl && dados.uf) ufEl.value = dados.uf;
+        if (munEl && dados.municipio) munEl.value = dados.municipio;
+        if (segEl && dados.segmentoSugerido) segEl.value = dados.segmentoSugerido;
+
+        definirStatusCnpj(
+          `Dados carregados com sucesso via ${dados.fonte || 'base pública'}. Todos os campos permanecem editáveis (CNPJ não é gravado).`,
+          'success'
+        );
+        atualizarResumoParcial();
+      } else if (ultimoStatus === 404) {
+        definirStatusCnpj('CNPJ não encontrado na base pública da Receita Federal. Confira os dígitos ou preencha manualmente.', 'error');
+      } else if (ultimoStatus === 429) {
+        definirStatusCnpj('Limite temporário de consultas atingido (HTTP 429). Tente novamente em instantes ou preencha manualmente.', 'error');
+      } else {
+        definirStatusCnpj('Não foi possível consultar o CNPJ nas bases públicas no momento. Preencha os campos manualmente.', 'error');
+      }
+    } catch (e) {
+      definirStatusCnpj(`${e && e.message ? e.message : 'Falha ao consultar CNPJ.'} Preencha os campos manualmente.`, 'error');
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = 'Buscar dados'; }
+    }
+  }
 
   function parseOptionalNumber(el) {
     if (!el) return null;
@@ -43,17 +241,64 @@
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function normalizarCompetenciaIso(valor) {
+    if (!valor) return '';
+    const s = String(valor).trim();
+    const iso = s.match(/^(20\d{2})-(\d{1,2})$/);
+    if (iso) {
+      const m = Number(iso[2]);
+      if (m >= 1 && m <= 12) return `${iso[1]}-${String(m).padStart(2, '0')}`;
+    }
+    const br = s.match(/^(\d{1,2})\/(20\d{2})$/);
+    if (br) {
+      const m = Number(br[1]);
+      if (m >= 1 && m <= 12) return `${br[2]}-${String(m).padStart(2, '0')}`;
+    }
+    return '';
+  }
+
+  function preencherLinhaPgdas(tr, dados = {}) {
+    const compIso = normalizarCompetenciaIso(dados.competencia);
+    const inputComp = tr.querySelector('[data-f="competencia"]');
+    const inputRec = tr.querySelector('[data-f="receita"]');
+    const inputDas = tr.querySelector('[data-f="dasTotal"]');
+    const inputCons = tr.querySelector('[data-f="dasConsumptionPortion"]');
+
+    if (inputComp) {
+      inputComp.value = compIso;
+      if (dados.destacarCompetencia && !compIso) {
+        inputComp.classList.add('input-needs-review');
+        inputComp.title = 'Competência não identificada automaticamente — selecione o mês manualmente.';
+      } else {
+        inputComp.classList.remove('input-needs-review');
+        inputComp.title = '';
+      }
+    }
+    if (inputRec && dados.receita != null && dados.receita !== '') inputRec.value = dados.receita;
+    const dasTotal = dados.dasTotal ?? dados.totalDas;
+    if (inputDas && dasTotal != null && dasTotal !== '') inputDas.value = dasTotal;
+    if (inputCons && dados.dasConsumptionPortion != null && dados.dasConsumptionPortion !== '') {
+      inputCons.value = dados.dasConsumptionPortion;
+    }
+  }
+
   function criarLinhaPgdas(dados = {}) {
     const tr = document.createElement('tr');
-    const dasTotal = dados.dasTotal ?? dados.totalDas ?? '';
-    const dasConsumo = dados.dasConsumptionPortion ?? '';
     tr.innerHTML = `
-      <td><input type="month" class="table-input" data-f="competencia" value="${dados.competencia || ''}" style="width:140px;text-align:left;" aria-label="Competência" /></td>
-      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="receita" value="${dados.receita ?? ''}" placeholder="0,00" aria-label="Receita Bruta" /></td>
-      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="dasTotal" value="${dasTotal}" placeholder="0,00" aria-label="DAS Total Pago" /></td>
-      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="dasConsumptionPortion" value="${dasConsumo}" placeholder="0,00" aria-label="Parcela PIS/Cofins/ICMS/ISS no DAS" /></td>
+      <td><input type="month" class="table-input" data-f="competencia" style="width:148px;text-align:left;" aria-label="Competência" /></td>
+      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="receita" placeholder="0,00" aria-label="Receita Bruta" /></td>
+      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="dasTotal" placeholder="0,00" aria-label="DAS Total Pago" /></td>
+      <td class="num-col"><input type="number" step="0.01" min="0" class="table-input" data-f="dasConsumptionPortion" placeholder="0,00" aria-label="Parcela PIS/Cofins/ICMS/ISS no DAS" /></td>
       <td><button type="button" class="btn btn-danger-ghost btn-rm-mes">Remover</button></td>
     `;
+    preencherLinhaPgdas(tr, dados);
+    const inputComp = tr.querySelector('[data-f="competencia"]');
+    inputComp.addEventListener('change', () => {
+      if (inputComp.value) {
+        inputComp.classList.remove('input-needs-review');
+        inputComp.title = '';
+      }
+    });
     tr.querySelector('.btn-rm-mes').addEventListener('click', () => {
       if (document.querySelectorAll('#tbody-pgdas tr').length > 1) tr.remove();
     });
@@ -181,8 +426,8 @@
       // Servidor offline — usa referência local de transição LC 214/2025 para apoio de preenchimento
     }
     paramsReferencia = {
-      versao: '2026.12-local',
-      aliquotas: { cbs: { valor: 0.088 }, ibs: { valor: 0.177 } },
+      versao: '2027.1-transicao',
+      aliquotas: { cbs: { valor: 0.104 }, ibs: { valor: 0.177 } },
       reducoes: [
         { id: 'geral', reducao: 0 },
         { id: 'red30', reducao: 0.3 },
@@ -190,8 +435,8 @@
         { id: 'zero', reducao: 1 },
       ],
       transicaoAnos: {
-        2027: { cbs_fator: 1, cbs_reducao_pp: 0.001, ibs_aliquota_fixa: 0.001, ibs_fator: null },
-        2028: { cbs_fator: 1, cbs_reducao_pp: 0.001, ibs_aliquota_fixa: 0.001, ibs_fator: null },
+        2027: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: 0.001, ibs_fator: null },
+        2028: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: 0.001, ibs_fator: null },
         2029: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.1 },
         2030: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.2 },
         2031: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.3 },
@@ -200,6 +445,60 @@
       },
     };
     aplicarReferenciaAno(true);
+    atualizarResumoParcial();
+  }
+
+  function atualizarResumoParcial() {
+    const seg = document.getElementById('segmento')?.value || '';
+    const segLabels = { servicos: 'Serviços', varejo: 'Varejo', misto: 'Misto' };
+    const b2b = parseOptionalNumber(document.getElementById('percentual-b2b'));
+    const meses = lerLinhasPgdas();
+    const rec = meses.reduce((a, b) => a + b.receita, 0);
+    const das = meses.reduce((a, b) => a + b.dasTotal, 0);
+    const cons = meses.reduce((a, b) => a + b.dasConsumptionPortion, 0);
+
+    const entMapa = lerEntradasMapa();
+    let totEnt = 0;
+    entMapa.forEach((v) => { totEnt += v.eligibleEntries; });
+
+    const ibs = parseOptionalNumber(document.getElementById('param-aliq-ibs'));
+    const cbs = parseOptionalNumber(document.getElementById('param-aliq-cbs'));
+    const credRate = parseOptionalNumber(document.getElementById('param-credit-rate'));
+
+    const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
+    set('side-segmento', segLabels[seg] || '—');
+    set('side-b2b', b2b != null ? `${b2b}%` : '—');
+    set('side-meses', String(meses.length));
+    set('side-receita', brl(rec));
+    set('side-das', brl(das));
+    set('side-consumo', brl(cons));
+    set('side-entradas', brl(totEnt));
+    set('side-aliquotas', `${ibs != null ? ibs.toFixed(2) + '%' : '—'} / ${cbs != null ? cbs.toFixed(2) + '%' : '—'}`);
+
+    const prevBox = document.getElementById('side-preview');
+    const prevTxt = document.getElementById('side-preview-text');
+    if (!prevBox || !prevTxt) return;
+
+    if (window.TaxEngine && rec > 0 && das > 0 && ibs != null && cbs != null && seg) {
+      const sim = window.TaxEngine.simulate({
+        anoSimulado: Number(document.getElementById('ano-simulado')?.value || 2027),
+        empresa: { segmento: seg, b2bSalesPct: b2b },
+        officialParams: { aliqIbsPct: ibs, aliqCbsPct: cbs, creditRatePct: credRate },
+        meses: meses.map((m) => ({
+          ...m,
+          entradas: entMapa.get(m.competencia) || { eligibleEntries: 0, creditIbs: 0, creditCbs: 0, ibsCbsDestacado: 0 },
+        })),
+      });
+      if (sim && sim.results) {
+        const cls = sim.classificacao || 'inconclusivo';
+        prevBox.className = `summary-preview ${cls}`;
+        const sinal = sim.results.diffPct >= 0 ? '+' : '';
+        prevTxt.textContent = `Cenário B: ${brl(sim.results.simulatedTotal)} (${sinal}${sim.results.diffPct.toFixed(2)}% • ${brl(sim.results.monthlyImpact)}/mês).`;
+        return;
+      }
+    }
+    prevBox.className = 'summary-preview';
+    prevTxt.textContent = 'Preencha segmento, receita, DAS e alíquotas para ver a prévia comparativa em tempo real.';
   }
 
   function atualizarResumoRevisao() {
@@ -250,21 +549,44 @@
 
       lista.innerHTML = '';
       const tbody = document.getElementById('tbody-pgdas');
-      tbody.innerHTML = '';
+
+      // Remove a linha inicial vazia caso o usuário ainda não tenha preenchido valores manuais
+      const linhasAtuais = [...tbody.querySelectorAll('tr')];
+      if (linhasAtuais.length === 1) {
+        const tr0 = linhasAtuais[0];
+        const temValores = ['receita', 'dasTotal', 'dasConsumptionPortion']
+          .some((k) => Number(tr0.querySelector(`[data-f="${k}"]`)?.value || 0) > 0);
+        if (!temValores) tr0.remove();
+      }
 
       itens.forEach((it) => {
+        const compIso = normalizarCompetenciaIso(it.competencia);
         const div = document.createElement('div');
         div.className = 'file-item';
         const info = document.createElement('span');
-        const avisosTxt = it.avisos && it.avisos.length ? ` • ${it.avisos[0]}` : '';
-        info.innerHTML = `<strong>${it.arquivo}</strong> • Competência: ${it.competencia || 'não identificada'} • Confiança: ${it.confianca}${avisosTxt}`;
+        const avisosTxt = it.avisos && it.avisos.length ? ` • ${escapeHtml(it.avisos[0])}` : '';
+        info.innerHTML = `<strong>${escapeHtml(it.arquivo)}</strong> • Competência: ${compIso ? formatarCompBr(compIso) : 'não identificada'} • Confiança: ${escapeHtml(it.confianca)}${avisosTxt}`;
         const badge = document.createElement('span');
-        badge.className = `badge ${it.confianca === 'alta' ? 'badge-economia' : 'badge-inconclusivo'}`;
-        badge.textContent = it.ok ? 'Extraído localmente' : 'Preencher/Revisar';
+        badge.className = `badge ${it.confianca === 'alta' && compIso ? 'badge-economia' : 'badge-inconclusivo'}`;
+        badge.textContent = it.ok && compIso ? 'Extraído localmente' : 'Preencher/Revisar';
         div.appendChild(info);
         div.appendChild(badge);
         lista.appendChild(div);
-        tbody.appendChild(criarLinhaPgdas(it));
+
+        // Se já existir linha com a mesma competência, atualiza sem duplicar
+        const linhaExistente = compIso
+          ? [...tbody.querySelectorAll('tr')].find((tr) => tr.querySelector('[data-f="competencia"]')?.value === compIso)
+          : null;
+
+        if (linhaExistente) {
+          preencherLinhaPgdas(linhaExistente, { ...it, competencia: compIso });
+        } else {
+          tbody.appendChild(criarLinhaPgdas({
+            ...it,
+            competencia: compIso,
+            destacarCompetencia: !compIso,
+          }));
+        }
       });
 
       const aviso = document.createElement('div');
@@ -272,8 +594,9 @@
       aviso.style.marginTop = '8px';
       aviso.innerHTML = '<div><strong>Leitura local concluída (LGPD):</strong> Os arquivos PDF foram lidos exclusivamente na memória do seu navegador e descartados em seguida. Confira e ajuste, se necessário, todos os campos na tabela abaixo antes de avançar para a Etapa 3.</div>';
       lista.appendChild(aviso);
+      atualizarResumoParcial();
     } catch (e) {
-      lista.innerHTML = `<div class="callout callout-warning"><div><strong>Atenção:</strong> ${e.message}</div></div>`;
+      lista.innerHTML = `<div class="callout callout-warning"><div><strong>Atenção:</strong> ${escapeHtml(e.message)}</div></div>`;
     } finally {
       // LGPD: descarta referências de File do input e da lista local imediatamente
       selecionados.length = 0;
@@ -321,11 +644,7 @@
               alvo.creditIbs = Math.round((alvo.creditIbs + m.creditIbs) * 100) / 100;
               alvo.creditCbs = Math.round((alvo.creditCbs + m.creditCbs) * 100) / 100;
             } else {
-              foraDaJanela.push(formatarCompBr(m.competencia));
-              const alvo = consolidado.get(primeiroMes);
-              alvo.eligibleEntries = Math.round((alvo.eligibleEntries + m.eligibleEntries) * 100) / 100;
-              alvo.creditIbs = Math.round((alvo.creditIbs + m.creditIbs) * 100) / 100;
-              alvo.creditCbs = Math.round((alvo.creditCbs + m.creditCbs) * 100) / 100;
+              foraDaJanela.push(`${formatarCompBr(m.competencia)} (${m.quantidadeNotas} nota(s), ${brl(m.eligibleEntries)})`);
             }
           });
 
@@ -368,7 +687,7 @@
         const avisoJanela = document.createElement('div');
         avisoJanela.className = 'callout callout-warning';
         avisoJanela.style.marginTop = '8px';
-        avisoJanela.innerHTML = `<div><strong>Competências fora do período do PGDAS-D:</strong> Notas de ${foraDaJanela.join(', ')} não correspondem aos meses informados na Etapa 2 e foram somadas na primeira competência (${formatarCompBr(compsJanela[0])}). Ajuste manualmente se necessário.</div>`;
+        avisoJanela.innerHTML = `<div><strong>Competências divergentes / fora dos PGDAS-D informados:</strong> ${escapeHtml(foraDaJanela.join('; '))}. Esses documentos não foram somados às competências da Etapa 2 para manter o cruzamento exato por Período de Apuração (AAAA-MM).</div>`;
         lista.appendChild(avisoJanela);
       }
 
@@ -376,14 +695,15 @@
         const avisoErros = document.createElement('div');
         avisoErros.className = 'callout callout-warning';
         avisoErros.style.marginTop = '8px';
-        const detalhes = data.erros.slice(0, 5).map((msg) => `<li>${msg}</li>`).join('');
+        const detalhes = data.erros.slice(0, 5).map((msg) => `<li>${escapeHtml(msg)}</li>`).join('');
         const extra = data.erros.length > 5 ? `<li>... e mais ${data.erros.length - 5} ocorrência(s) (veja o console do navegador).</li>` : '';
         avisoErros.innerHTML = `<div><strong>Avisos na leitura de arquivos:</strong><ul style="margin:6px 0 0;padding-left:18px;">${detalhes}${extra}</ul></div>`;
         lista.appendChild(avisoErros);
       }
+      atualizarResumoParcial();
     } catch (e) {
       console.error('[Simulador Etapa 3 — XML/ZIP]', e);
-      lista.innerHTML = `<div class="callout callout-warning"><div><strong>Erro na leitura local de XML/ZIP:</strong> ${e && e.message ? e.message : String(e)}</div></div>`;
+      lista.innerHTML = `<div class="callout callout-warning"><div><strong>Erro na leitura local de XML/ZIP:</strong> ${escapeHtml(e && e.message ? e.message : String(e))}</div></div>`;
     } finally {
       // LGPD: limpa referências de arquivos da memória imediatamente após atualizar a tabela
       selecionados.length = 0;
@@ -579,6 +899,57 @@
 
     document.getElementById('input-pgdas-pdf')?.addEventListener('change', (e) => enviarPdfs(e.target.files, e.target));
     document.getElementById('input-xml-files')?.addEventListener('change', (e) => enviarXmls(e.target.files, e.target));
+
+    // Suporte visual e funcional a arrastar e soltar (drag & drop) nas dropzones das Etapas 2 e 3
+    function configurarDropzone(selector, onDropFiles, inputId) {
+      const dz = document.querySelector(selector);
+      if (!dz) return;
+      ['dragenter', 'dragover'].forEach((evName) => {
+        dz.addEventListener(evName, (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          dz.classList.add('dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evName) => {
+        dz.addEventListener(evName, (ev) => {
+          ev.preventDefault();
+          ev.stopPropagation();
+          dz.classList.remove('dragover');
+        });
+      });
+      dz.addEventListener('drop', (ev) => {
+        const files = ev.dataTransfer && ev.dataTransfer.files;
+        if (files && files.length) {
+          onDropFiles(files, document.getElementById(inputId));
+        }
+      });
+    }
+
+    configurarDropzone('#pgdas-upload-area .dropzone', enviarPdfs, 'input-pgdas-pdf');
+    configurarDropzone('#xml-upload-area .dropzone', enviarXmls, 'input-xml-files');
+
+    const inputCnpj = document.getElementById('cnpj');
+    inputCnpj?.addEventListener('input', () => {
+      inputCnpj.value = mascararCnpj(inputCnpj.value);
+      const cleanCnpj = inputCnpj.value.replace(/\D/g, '');
+      if (cleanCnpj.length === 14) {
+        if (validarCnpj(cleanCnpj)) {
+          buscarDadosCnpj(false);
+        } else {
+          ultimoCnpjConsultado = '';
+          definirStatusCnpj('CNPJ inválido — verifique os dígitos informados.', 'error');
+        }
+      } else {
+        ultimoCnpjConsultado = '';
+        definirStatusCnpj('Consultado apenas para preencher os campos; não é salvo no banco (LGPD).', 'neutral');
+      }
+    });
+    document.getElementById('btn-buscar-cnpj')?.addEventListener('click', () => buscarDadosCnpj(true));
+
+    document.getElementById('form-simulacao')?.addEventListener('input', atualizarResumoParcial);
+    document.getElementById('form-simulacao')?.addEventListener('change', atualizarResumoParcial);
     document.getElementById('form-simulacao')?.addEventListener('submit', executarSimulacao);
+    atualizarResumoParcial();
   });
 })();

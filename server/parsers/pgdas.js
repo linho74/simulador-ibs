@@ -72,8 +72,12 @@ function interpretar(linhas) {
   const texto = linhas.join('\n');
   const out = { competencia: null, receita: null, exportacao: null, rbt12: null, das: null, totalDas: null };
 
-  const mPa = texto.match(/Per[ií]odo\s+de\s+Apura[cç][aã]o[^0-9]{0,25}(\d{2})\/(\d{4})/i) || texto.match(/\bPA[:\s]+(\d{2})\/(\d{4})/);
-  if (mPa) out.competencia = `${mPa[2]}-${mPa[1]}`;
+  const textoNorm = texto.replace(/\r?\n/g, ' ').replace(/\s+/g, ' ');
+  const mPa = textoNorm.match(/Per[ií]odo\s+de\s+Apura[cç][aã]o(?:\s*\(PA\))?[\s:.-]*(?:01\/)?(0[1-9]|1[0-2])\/(20\d{2})/i)
+    || textoNorm.match(/\bPA[\s:.-]*(?:01\/)?(0[1-9]|1[0-2])\/(20\d{2})/i)
+    || textoNorm.match(/01\/(0[1-9]|1[0-2])\/(20\d{2})\s+(?:a|at[eé]|-)\s+\d{2}\/\1\/\2/i)
+    || textoNorm.match(/(?:^|[^\d/])(0[1-9]|1[0-2])\/(20\d{2})(?=[^\d/]|$)/);
+  if (mPa) out.competencia = `${mPa[2]}-${String(mPa[1]).padStart(2, '0')}`;
   else avisos.push('Período de apuração não identificado.');
 
   const linhaRpa = linhas.find((l) => /Receita\s+Bruta\s+do\s+PA\s*\(RPA\)/i.test(l));

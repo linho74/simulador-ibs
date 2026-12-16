@@ -51,12 +51,14 @@
   }
 
   function extrairCompetencia(doc) {
-    const raw = firstTagText(doc, ['dhEmi', 'dEmi', 'DataEmissao', 'dtEmi', 'dhProc']);
+    const raw = firstTagText(doc, ['dCompet', 'Competencia', 'dhEmi', 'dEmi', 'DataEmissao', 'dtEmi', 'dhProc']);
     if (!raw) return null;
     const iso = raw.match(/(\d{4})-(\d{2})/);
     if (iso) return `${iso[1]}-${iso[2]}`;
     const br = raw.match(/(\d{2})\/(\d{2})\/(\d{4})/);
     if (br) return `${br[3]}-${br[2]}`;
+    const mAno = raw.match(/(\d{2})\/(\d{4})/);
+    if (mAno) return `${mAno[2]}-${mAno[1]}`;
     return null;
   }
 
@@ -81,13 +83,14 @@
       if (cnpj && nNF) return `${cnpj}-${nNF}-${serie}`;
     }
 
-    // 4. Fallback NFS-e
-    const infNfse = findTags(doc, 'InfNfse')[0] || findTags(doc, 'infNFSe')[0];
+    // 4. Fallback NFS-e (Padrão Nacional e ABRASF): Id ou Numero + CNPJ do prestador
+    const infNfse = findTags(doc, 'infNFSe')[0] || findTags(doc, 'InfNfse')[0] || findTags(doc, 'CompNfse')[0];
     if (infNfse) {
       const idNfse = (infNfse.getAttribute('Id') || infNfse.getAttribute('id') || '').trim();
       if (idNfse) return idNfse;
-      const numero = firstTagText(infNfse, ['Numero', 'nNFSe']);
-      const cnpj = firstTagText(infNfse, ['Cnpj', 'CNPJ']);
+      const numero = firstTagText(infNfse, ['nNFSe', 'Numero']);
+      const prest = findTags(infNfse, 'prest')[0] || findTags(infNfse, 'PrestadorServico')[0] || infNfse;
+      const cnpj = firstTagText(prest, ['CNPJ', 'Cnpj', 'CPF', 'Cpf']);
       if (numero && cnpj) return `NFSE-${cnpj}-${numero}`;
     }
 

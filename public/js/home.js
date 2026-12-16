@@ -5,7 +5,7 @@
   async function carregarPainel() {
     try {
       const apiBase = window.API_BASE_URL || '';
-      const res = await fetch(`${apiBase}/api/estatisticas?ano=2033`);
+      const res = await fetch(`${apiBase}/api/stats/public?ano=2027`);
       if (!res.ok) return;
       const ct = (res.headers.get('content-type') || '').toLowerCase();
       if (!ct.includes('application/json')) return;

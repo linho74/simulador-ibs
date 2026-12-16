@@ -3,20 +3,20 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Simulação Tributária — Simulador IBS/CBS no Simples Nacional</title>
+  <title>Simulação Tributária — TributoSimples</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <header class="site-header">
     <div class="container header-inner">
-      <a href="index.html" class="brand">
-        <span class="brand-mark">IS</span>
+      <a href="index.html" class="brand" aria-label="Início — TributoSimples">
+        <span class="brand-mark">TS</span>
         <span>
-          Simulador IBS/CBS
-          <span class="brand-sub">Simples Nacional • Reforma Tributária</span>
+          TributoSimples
+          <span class="brand-sub">Simulador IBS/CBS • Simples Nacional</span>
         </span>
       </a>
       <nav class="main-nav" aria-label="Navegação principal">
@@ -70,6 +70,7 @@
       </button>
     </nav>
 
+    <div class="sim-split">
     <form id="form-simulacao" novalidate>
       <!-- =================================================================
            ETAPA 1 — DADOS DA EMPRESA
@@ -85,7 +86,16 @@
 
         <div class="form-grid">
           <div class="form-group">
-            <label for="nome-empresa">Nome da empresa <span class="hint">(opcional)</span></label>
+            <label for="cnpj">CNPJ <span class="hint">(opcional — preenchimento automático)</span></label>
+            <div class="cnpj-input-row">
+              <input type="text" id="cnpj" name="cnpj" inputmode="numeric" maxlength="18" autocomplete="off" placeholder="00.000.000/0000-00" />
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-buscar-cnpj">Buscar dados</button>
+            </div>
+            <span class="hint" id="cnpj-status" aria-live="polite">Consultado apenas para preencher os campos; não é salvo no banco (LGPD).</span>
+          </div>
+
+          <div class="form-group">
+            <label for="nome-empresa">Razão Social / Nome Fantasia <span class="hint">(opcional)</span></label>
             <input type="text" id="nome-empresa" name="nomeEmpresa" placeholder="Ex.: Alfa Soluções Ltda" />
             <span class="hint">Usado apenas para identificar o seu relatório PDF individual.</span>
           </div>
@@ -164,12 +174,13 @@
           <div class="form-group">
             <label for="ano-simulado">Ano de referência da Reforma Tributária</label>
             <select id="ano-simulado" name="anoSimulado">
-              <option value="2033" selected>2033 — Vigência plena do IBS e CBS</option>
-              <option value="2032">2032 — Transição (40% IBS / 60% ICMS-ISS)</option>
-              <option value="2031">2031 — Transição (30% IBS / 70% ICMS-ISS)</option>
-              <option value="2030">2030 — Transição (20% IBS / 80% ICMS-ISS)</option>
+              <option value="2027" selected>2027 — Transição (CBS 10,40% + IBS 0,10% = 10,50%)</option>
+              <option value="2028">2028 — Transição (CBS 10,40% + IBS 0,10% = 10,50%)</option>
               <option value="2029">2029 — Transição (10% IBS / 90% ICMS-ISS)</option>
-              <option value="2027">2027 — Início da CBS plena (IBS 0,1%)</option>
+              <option value="2030">2030 — Transição (20% IBS / 80% ICMS-ISS)</option>
+              <option value="2031">2031 — Transição (30% IBS / 70% ICMS-ISS)</option>
+              <option value="2032">2032 — Transição (40% IBS / 60% ICMS-ISS)</option>
+              <option value="2033">2033 — Vigência plena do IBS e CBS</option>
             </select>
           </div>
 
@@ -278,8 +289,8 @@
         <div class="card-header">
           <div>
             <span class="eyebrow">Etapa 3 de 4</span>
-            <h2 id="titulo-step-3">Notas fiscais de entrada e créditos de IBS/CBS</h2>
-            <p style="margin:0;">Informe as compras e aquisições que podem gerar créditos no regime regular, importando XML/ZIP ou lançando os totais mensais.</p>
+            <h2 id="titulo-step-3">Notas fiscais de entrada (NF-e/NFC-e e NFS-e recebidas)</h2>
+            <p style="margin:0;">Importe XML ou ZIP de NF-e/NFC-e de entrada e NFS-e recebidas (Padrão Nacional e ABRASF) para cruzar automaticamente por competência (AAAA-MM), ou lance os totais manualmente.</p>
           </div>
         </div>
 
@@ -431,6 +442,26 @@
         </div>
       </section>
     </form>
+
+    <!-- Painel lateral fixo (Split View): Resumo parcial em tempo real -->
+    <aside class="summary-sidebar" id="resumo-parcial-sidebar" aria-label="Resumo parcial da simulação" aria-live="polite">
+      <h3>Resumo parcial</h3>
+      <div class="summary-list">
+        <div class="summary-row"><span>Segmento</span><strong id="side-segmento">—</strong></div>
+        <div class="summary-row"><span>Vendas B2B</span><strong id="side-b2b">—</strong></div>
+        <div class="summary-row"><span>Meses PGDAS-D</span><strong id="side-meses">0</strong></div>
+        <div class="summary-row"><span>Receita Bruta</span><strong id="side-receita">R$ 0,00</strong></div>
+        <div class="summary-row"><span>DAS Atual</span><strong id="side-das">R$ 0,00</strong></div>
+        <div class="summary-row"><span>Parcela Consumo</span><strong id="side-consumo">R$ 0,00</strong></div>
+        <div class="summary-row"><span>Aquisições Elegíveis</span><strong id="side-entradas">R$ 0,00</strong></div>
+        <div class="summary-row"><span>IBS / CBS</span><strong id="side-aliquotas">0,10% / 10,40%</strong></div>
+      </div>
+      <div class="summary-preview" id="side-preview">
+        <strong>Prévia do impacto</strong>
+        <p style="margin:4px 0 0; font-size:0.8rem;" id="side-preview-text">Preencha receita, DAS e alíquotas para ver a prévia comparativa em tempo real.</p>
+      </div>
+    </aside>
+    </div>
   </main>
 
   <footer class="site-footer">

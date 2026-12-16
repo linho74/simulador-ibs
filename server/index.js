@@ -12,6 +12,7 @@ const { processarArquivosXml } = require('./parsers/xmlEntradas');
 const storage = require('./services/storage');
 const estatisticas = require('./services/estatisticas');
 const { gerarPdfRelatorio } = require('./services/pdfRelatorio');
+const { consultarCnpj } = require('./services/cnpj');
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
@@ -24,7 +25,7 @@ app.use((req, res, next) => {
     || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
   if (isLocalOrigin) {
     res.setHeader('Access-Control-Allow-Origin', origin && origin !== 'null' ? origin : '*');
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
   if (req.method === 'OPTIONS') {
@@ -65,8 +66,26 @@ app.get('/api/parametros', (_req, res) => {
 });
 
 app.get('/api/estatisticas', (req, res) => {
-  const ano = Number(req.query.ano || 2033);
+  const ano = Number(req.query.ano || 2027);
   res.json(estatisticas.obterPainelPublico(ano, parametros.ativos()));
+});
+
+app.get('/api/stats/public', (req, res) => {
+  const ano = Number(req.query.ano || 2027);
+  res.json(estatisticas.obterPainelPublico(ano, parametros.ativos()));
+});
+
+app.get('/api/cnpj/:cnpj', async (req, res) => {
+  try {
+    const dados = await consultarCnpj(req.params.cnpj);
+    res.json(dados);
+  } catch (e) {
+    const status = e && e.status ? e.status : 502;
+    res.status(status).json({
+      erro: e.message || 'Falha ao consultar CNPJ.',
+      error: e.message || 'Falha ao consultar CNPJ.',
+    });
+  }
 });
 
 app.post('/api/parse/pgdas', uploadPdf.array('arquivos', config.limites.pdfPorEnvio), async (req, res) => {
@@ -218,6 +237,16 @@ app.post('/api/simulacoes/:id/email', async (req, res) => {
 app.post('/api/leads/revogar', (req, res) => {
   const ok = storage.revogarLead(req.body && req.body.token);
   res.json({ ok });
+});
+
+app.delete('/api/lgpd/marketing', (req, res) => {
+  const email = (req.body && req.body.email) || req.query.email;
+  const token = (req.body && req.body.token) || req.query.token;
+  if (!email && !token) {
+    return res.status(400).json({ erro: 'Informe o e-mail ou token de descadastro.', error: 'Informe o e-mail ou token de descadastro.' });
+  }
+  const ok = storage.revogarMarketing({ email, token });
+  res.json({ ok, mensagem: ok ? 'Consentimento comercial revogado e removido com sucesso.' : 'Nenhum cadastro ativo encontrado para os dados informados.' });
 });
 
 // 404 em JSON para qualquer rota /api/* inexistente (nunca HTML)

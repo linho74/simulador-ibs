@@ -3,6 +3,12 @@
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
   const pctRatio = (v) => (v == null ? '—' : `${(v * 100).toFixed(2)}%`);
   const pctSigned = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`);
+  const escapeHtml = (s) => String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
@@ -183,7 +189,7 @@
     (rel.fatores || []).forEach((f) => {
       const div = document.createElement('div');
       div.className = 'factor-item';
-      div.innerHTML = `<div><strong>${f.titulo}</strong><p>${f.texto}</p></div>`;
+      div.innerHTML = `<div><strong>${escapeHtml(f.titulo)}</strong><p>${escapeHtml(f.texto)}</p></div>`;
       listaFatores.appendChild(div);
     });
 

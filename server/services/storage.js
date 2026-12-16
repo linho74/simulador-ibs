@@ -106,10 +106,21 @@ function revogarLead(tokenDescadastro) {
   return (info.changes || 0) > 0;
 }
 
+function revogarMarketing({ email, token }) {
+  if (token) return revogarLead(token);
+  if (!email) return false;
+  const norm = String(email).trim().toLowerCase();
+  const info = db.prepare(`
+    DELETE FROM leads WHERE email = ?
+  `).run(norm);
+  return (info.changes || 0) > 0;
+}
+
 module.exports = {
   salvarSimulacaoTemp,
   obterSimulacaoTemp,
   limparExpiradas,
   registrarLead,
   revogarLead,
+  revogarMarketing,
 };

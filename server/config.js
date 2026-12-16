@@ -6,6 +6,7 @@ const crypto = require('node:crypto');
 const ROOT = path.join(__dirname, '..');
 
 function loadSecret() {
+  if (process.env.DEDUP_SECRET_SALT) return process.env.DEDUP_SECRET_SALT;
   if (process.env.APP_SECRET) return process.env.APP_SECRET;
   // Em desenvolvimento, gera e persiste um segredo local (não versionar).
   const file = path.join(ROOT, 'data', '.secret');
@@ -17,6 +18,8 @@ function loadSecret() {
 module.exports = {
   ROOT,
   port: Number(process.env.PORT || 3000),
+  databaseUrl: process.env.DATABASE_URL || null,
+  apiBrasilToken: process.env.APIBRASIL_TOKEN || null,
   dbFile: process.env.DB_FILE || path.join(ROOT, 'data', 'plataforma.db'),
   parametrosPadrao: path.join(ROOT, 'config', 'parametros.json'),
   secret: loadSecret(),

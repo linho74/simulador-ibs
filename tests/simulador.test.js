@@ -15,6 +15,8 @@ const { processarArquivosXml, extrairDeXml } = require('../server/parsers/xmlEnt
 const { gerarPdfRelatorio } = require('../server/services/pdfRelatorio');
 const { interpretar: interpretarPgdas } = require('../server/parsers/pgdas');
 const xmlLocal = require('../public/js/xmlLocal');
+const pgdasLocal = require('../public/js/pgdasLocal');
+const cnpjService = require('../server/services/cnpj');
 const parametros = require('../server/engine/parametros');
 const estatisticas = require('../server/services/estatisticas');
 const app = require('../server/index');
@@ -256,6 +258,21 @@ test('XmlLocalParser: ignora __MACOSX, arquivos ocultos e não-XML em ZIPs', () 
   assert.equal(xmlLocal.isIgnoredZipEntry('notas/2026-01/nfe123.XML'), false);
 });
 
+test('PgdasLocalParser: extrai competência em YYYY-MM por rótulo, intervalo de datas, MM/AAAA isolado e nome do arquivo', () => {
+  // a) Rótulo explícito com MM/AAAA e com 01/MM/AAAA
+  assert.equal(pgdasLocal.extrairCompetencia('Período de Apuração: 01/2026', 'doc.pdf'), '2026-01');
+  assert.equal(pgdasLocal.extrairCompetencia('Período de Apuração (PA): 01/05/2026 a 31/05/2026', 'doc.pdf'), '2026-05');
+  // b) Intervalo de datas sem rótulo explícito
+  assert.equal(pgdasLocal.extrairCompetencia('Apuração referente a 01/02/2026 a 28/02/2026', 'doc.pdf'), '2026-02');
+  // c) MM/AAAA isolado ignorando data de emissão/transmissão
+  assert.equal(pgdasLocal.extrairCompetencia('Emitido em 04/2026 | Apuração 03/2026', 'doc.pdf'), '2026-03');
+  // d) Fallback pelo nome do arquivo
+  assert.equal(pgdasLocal.extrairCompetencia('Texto sem data', 'PGDASD-202601.pdf'), '2026-01');
+  assert.equal(pgdasLocal.extrairCompetencia('Texto sem data', 'extrato_07-2026.pdf'), '2026-07');
+  assert.equal(pgdasLocal.extrairCompetencia('Texto sem data', 'pgdas_2026_11.pdf'), '2026-11');
+  assert.equal(pgdasLocal.extrairCompetencia('Texto sem data', 'sem_data.pdf'), null);
+});
+
 test('API Express: CORS para localhost:5500 e POST /api/simulations retornam JSON estruturado', async () => {
   const server = app.listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
@@ -287,7 +304,64 @@ test('API Express: CORS para localhost:5500 e POST /api/simulations retornam JSO
     const body = await resSim.json();
     assert.ok(body.id && body.token && body.relatorio);
     assert.equal(body.relatorio.situacao, 'calculado');
+
+    // GET /api/stats/public
+    const resStats = await fetch(`http://127.0.0.1:${port}/api/stats/public?ano=2027`);
+    assert.equal(resStats.status, 200);
+    const statsBody = await resStats.json();
+    assert.equal(statsBody.minimoPorGrupo, 3);
+
+    // GET /api/cnpj/:cnpj inválido retorna 400 JSON
+    const resCnpj = await fetch(`http://127.0.0.1:${port}/api/cnpj/11111111111111`);
+    assert.equal(resCnpj.status, 400);
+    const cnpjErr = await resCnpj.json();
+    assert.ok(cnpjErr.erro);
+
+    // DELETE /api/lgpd/marketing
+    const resDel = await fetch(`http://127.0.0.1:${port}/api/lgpd/marketing`, {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'cors@teste.com' }),
+    });
+    assert.equal(resDel.status, 200);
+    const delBody = await resDel.json();
+    assert.equal(typeof delBody.ok, 'boolean');
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }
+});
+
+test('CNPJ Service: valida dígitos verificadores, sugere segmento por divisão CNAE e normaliza publica.cnpj.ws', () => {
+  assert.equal(cnpjService.validarCnpj('11.222.333/0001-81'), true);
+  assert.equal(cnpjService.validarCnpj('11.222.333/0001-82'), false);
+  assert.equal(cnpjService.validarCnpj('00.000.000/0000-00'), false);
+  assert.equal(cnpjService.sugerirSegmentoPorCnae('4711-3/02'), 'varejo');
+  assert.equal(cnpjService.sugerirSegmentoPorCnae('6201-5/01'), 'servicos');
+  assert.equal(cnpjService.sugerirSegmentoPorCnae('4711-3/02', [{ codigo: '6201-5/01' }]), 'misto');
+
+  const padWs = cnpjService.padronizarRespostaCnpjWs({
+    razao_social: 'EMPRESA EXEMPLO LTDA',
+    estabelecimento: {
+      nome_fantasia: 'EXEMPLO TECH',
+      atividade_principal: { id: '6201501', descricao: 'Desenvolvimento de programas de computador sob encomenda' },
+      atividades_secundarias: [],
+      estado: { sigla: 'SP' },
+      cidade: { nome: 'São Paulo' },
+    },
+  });
+  assert.equal(padWs.razaoSocial, 'EMPRESA EXEMPLO LTDA');
+  assert.equal(padWs.nomeFantasia, 'EXEMPLO TECH');
+  assert.equal(padWs.cnaeCodigo, '6201-5/01');
+  assert.equal(padWs.uf, 'SP');
+  assert.equal(padWs.municipio, 'São Paulo');
+  assert.equal(padWs.segmentoSugerido, 'servicos');
+  assert.equal(padWs.fonte, 'CNPJ.ws');
+});
+
+test('Parâmetros Transição 2027: CBS 10,40% + IBS 0,10% = 10,50%', () => {
+  const p = parametros.ativos();
+  const aliq2027 = TaxEngine.aliquotasAno(p, 2027);
+  assert.equal(Number((aliq2027.cbs * 100).toFixed(2)), 10.4);
+  assert.equal(Number((aliq2027.ibs * 100).toFixed(2)), 0.1);
+  assert.equal(Number((aliq2027.total * 100).toFixed(2)), 10.5);
 });
