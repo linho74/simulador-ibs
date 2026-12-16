@@ -20,6 +20,11 @@ module.exports = {
   port: Number(process.env.PORT || 3000),
   databaseUrl: process.env.DATABASE_URL || null,
   apiBrasilToken: process.env.APIBRASIL_TOKEN || null,
+  brevo: {
+    apiKey: process.env.BREVO_API_KEY || null,
+    senderEmail: process.env.BREVO_SENDER_EMAIL || 'nao-responda@tributosimples.local',
+    senderName: process.env.BREVO_SENDER_NAME || 'TributoSimples',
+  },
   dbFile: process.env.DB_FILE || path.join(ROOT, 'data', 'plataforma.db'),
   parametrosPadrao: path.join(ROOT, 'config', 'parametros.json'),
   secret: loadSecret(),

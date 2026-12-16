@@ -351,25 +351,25 @@
             <div class="form-grid">
               <div class="form-group">
                 <label for="param-aliq-ibs">Alíquota efetiva IBS (%) <span class="required">*</span></label>
-                <input type="number" id="param-aliq-ibs" name="aliqIbsPct" min="0" max="100" step="0.01" placeholder="Ex.: 17,70" />
+                <input type="number" id="param-aliq-ibs" name="aliqIbsPct" min="0" max="100" step="0.01" value="0.10" placeholder="Ex.: 0,10" />
                 <span class="hint">Alíquota efetiva estadual + municipal considerada no período.</span>
               </div>
 
               <div class="form-group">
                 <label for="param-aliq-cbs">Alíquota efetiva CBS (%) <span class="required">*</span></label>
-                <input type="number" id="param-aliq-cbs" name="aliqCbsPct" min="0" max="100" step="0.01" placeholder="Ex.: 8,80" />
+                <input type="number" id="param-aliq-cbs" name="aliqCbsPct" min="0" max="100" step="0.01" value="10.40" placeholder="Ex.: 10,40" />
                 <span class="hint">Alíquota efetiva federal considerada no período.</span>
               </div>
 
               <div class="form-group">
-                <label for="param-credit-rate">Percentual médio de crédito sobre aquisições elegíveis (%)</label>
-                <input type="number" id="param-credit-rate" name="creditRatePct" min="0" max="100" step="0.01" placeholder="Ex.: 26,50" />
-                <span class="hint">Usado quando os XMLs ainda não trouxerem <code>&lt;vIBS&gt;</code>/<code>&lt;vCBS&gt;</code> destacados.</span>
+                <label for="param-credit-rate">Percentual médio de crédito sobre aquisições elegíveis (%) <span class="badge badge-blue">IBS + CBS</span></label>
+                <input type="number" id="param-credit-rate" name="creditRatePct" min="0" max="100" step="0.01" value="10.50" readonly style="background: var(--gray-100); cursor: not-allowed;" />
+                <span class="hint">Calculado automaticamente: soma integral <strong>IBS + CBS</strong> aplicada quando os XMLs não trouxerem <code>&lt;vIBS&gt;</code>/<code>&lt;vCBS&gt;</code> destacados.</span>
               </div>
 
               <div class="form-group">
                 <label for="param-ref-normativa">Ano-base / Referência normativa</label>
-                <input type="text" id="param-ref-normativa" name="referenciaNormativa" placeholder="Ex.: Transição 2027 — LC 214/2025" />
+                <input type="text" id="param-ref-normativa" name="referenciaNormativa" value="Transição 2027 — LC 214/2025" placeholder="Ex.: Transição 2027 — LC 214/2025" />
                 <span class="hint">Identificação exibida no relatório individual e no PDF.</span>
               </div>
             </div>
@@ -436,9 +436,29 @@
           </div>
         </label>
 
+        <!-- Verificação anti-robô por código de 6 dígitos via e-mail -->
+        <div class="verify-box" id="bloco-verificacao-email">
+          <h3>Verificação de segurança por e-mail</h3>
+          <p class="hint" style="margin:0;">
+            Para impedir envios automatizados por robôs e manter a integridade das médias estatísticas, enviaremos um código de 6 dígitos para <strong id="verif-email-display">não informado</strong>.
+          </p>
+          <div class="verify-row">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-enviar-codigo">Enviar código de verificação</button>
+            <span class="hint" id="verif-countdown" aria-live="polite"></span>
+          </div>
+          <div id="verif-code-wrap" style="display:none; margin-top: 14px;">
+            <label for="input-codigo-verificacao">Digite o código de 6 dígitos recebido no e-mail <span class="required">*</span></label>
+            <div class="verify-row" style="margin-top: 6px;">
+              <input type="text" id="input-codigo-verificacao" class="verify-code-input" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" />
+              <span class="hint">Válido por 10 minutos (máximo de 5 tentativas).</span>
+            </div>
+          </div>
+          <p class="hint" id="verif-status" aria-live="polite" style="margin: 10px 0 0;"></p>
+        </div>
+
         <div class="wizard-footer">
           <button type="button" class="btn btn-secondary" data-prev="3">← Voltar</button>
-          <button type="submit" class="btn btn-primary btn-lg" id="btn-executar-simulacao">Executar simulação tributária</button>
+          <button type="submit" class="btn btn-primary btn-lg" id="btn-executar-simulacao">Validar e executar simulação</button>
         </div>
       </section>
     </form>
@@ -455,6 +475,7 @@
         <div class="summary-row"><span>Parcela Consumo</span><strong id="side-consumo">R$ 0,00</strong></div>
         <div class="summary-row"><span>Aquisições Elegíveis</span><strong id="side-entradas">R$ 0,00</strong></div>
         <div class="summary-row"><span>IBS / CBS</span><strong id="side-aliquotas">0,10% / 10,40%</strong></div>
+        <div class="summary-row"><span>Crédito (IBS + CBS)</span><strong id="side-credito-taxa">10,50%</strong></div>
       </div>
       <div class="summary-preview" id="side-preview">
         <strong>Prévia do impacto</strong>

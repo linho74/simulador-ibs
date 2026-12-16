@@ -90,7 +90,10 @@
 
     const sub = document.getElementById('sub-parametros-usados');
     if (sub && op) {
-      sub.textContent = `Parâmetros validados: IBS ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} • CBS ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} • Crédito médio: ${op.creditRatePct != null ? op.creditRatePct.toFixed(2) + '%' : 'não informado'}`;
+      const comb = op.aliqIbsPct != null && op.aliqCbsPct != null
+        ? (op.aliqIbsPct + op.aliqCbsPct).toFixed(2) + '%'
+        : '—';
+      sub.textContent = `Parâmetros validados: IBS ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} • CBS ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} • Crédito sobre aquisições elegíveis: ${comb} (soma integral IBS + CBS)`;
     }
 
     const b2bLabel = d.b2bSalesPct != null ? ` (${d.b2bSalesPct}% B2B)` : ' (base total)';

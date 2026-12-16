@@ -13,6 +13,7 @@ const storage = require('./services/storage');
 const estatisticas = require('./services/estatisticas');
 const { gerarPdfRelatorio } = require('./services/pdfRelatorio');
 const { consultarCnpj } = require('./services/cnpj');
+const verificacaoEmail = require('./services/verificacaoEmail');
 
 const app = express();
 app.use(express.json({ limit: '5mb' }));
@@ -121,9 +122,45 @@ app.post('/api/parse/xml', uploadXml.array('arquivos', config.limites.xmlArquivo
   }
 });
 
+app.post('/api/auth/send-code', async (req, res) => {
+  try {
+    const email = req.body && req.body.email;
+    const ip = req.ip || (req.headers['x-forwarded-for'] || '').split(',')[0] || 'unknown';
+    const r = await verificacaoEmail.enviarCodigo({ email, ip });
+    if (!r.ok) {
+      return res.status(r.status || 400).json({ erro: r.erro, error: r.erro, retryAfterSeconds: r.retryAfterSeconds });
+    }
+    res.json(r);
+  } catch (e) {
+    res.status(500).json({ erro: 'Erro ao enviar código: ' + e.message, error: 'Erro ao enviar código: ' + e.message });
+  }
+});
+
+app.post('/api/auth/verify-code', (req, res) => {
+  const email = req.body && req.body.email;
+  const code = req.body && req.body.code;
+  const r = verificacaoEmail.verificarCodigo({ email, code });
+  if (!r.ok) {
+    return res.status(r.status || 400).json({ erro: r.erro, error: r.erro, attemptsRemaining: r.attemptsRemaining });
+  }
+  res.json(r);
+});
+
 function handleSimulacao(req, res) {
   try {
     const body = req.body || {};
+    const verif = verificacaoEmail.validarParaSimulacao({
+      email: body.empresa && body.empresa.email,
+      verificationToken: body.verificationToken,
+      verificationCode: body.verificationCode,
+    });
+    if (verif.fornecido && !verif.ok) {
+      return res.status(403).json({
+        erro: verif.erro || 'Código de verificação inválido ou expirado.',
+        error: verif.erro || 'Código de verificação inválido ou expirado.',
+      });
+    }
+
     let params = null;
     try {
       params = parametros.ativos();
@@ -145,14 +182,17 @@ function handleSimulacao(req, res) {
         nomeEmpresa: body.empresa && body.empresa.nome,
       });
 
-      if (body.consentimentoEstatistica && relatorio.situacao === 'calculado' && relatorio.status !== 'inconclusive' && params) {
-        const rEst = estatisticas.registrarEstatistica(body, relatorio, params);
-        estatisticaRegistrada = rEst.salvo;
-      }
+      // Anti-robô: só grava em anon_simulations e marketing_optin se o e-mail tiver sido verificado
+      if (verif.ok) {
+        if (body.consentimentoEstatistica && relatorio.situacao === 'calculado' && relatorio.status !== 'inconclusive' && params) {
+          const rEst = estatisticas.registrarEstatistica(body, relatorio, params);
+          estatisticaRegistrada = rEst.salvo;
+        }
 
-      if (body.consentimentoComercial && body.empresa && body.empresa.email) {
-        storage.registrarLead({ email: body.empresa.email, segmento: body.empresa.segmento });
-        leadRegistrado = true;
+        if (body.consentimentoComercial && body.empresa && body.empresa.email) {
+          storage.registrarLead({ email: body.empresa.email, segmento: body.empresa.segmento });
+          leadRegistrado = true;
+        }
       }
     } catch (dbErr) {
       console.error('[API /api/simulations] Erro de persistência no banco:', dbErr.message);
@@ -163,6 +203,7 @@ function handleSimulacao(req, res) {
       id: salvoTemp.id,
       token: salvoTemp.token,
       expiraEm: salvoTemp.expiraEm,
+      emailVerificado: verif.ok,
       estatisticaRegistrada,
       leadRegistrado,
       dbWarning,

@@ -171,10 +171,29 @@ function obterPainelPublico(ano, params) {
     evolucao.push(ponto);
   }
 
+  // Média consolidada geral (somente quando total de simulações válidas >= minGrupo)
+  const todosVals = linhas.map((r) => r.impacto_percentual).sort((a, b) => a - b);
+  const geral = todosVals.length >= minGrupo
+    ? {
+        consolidado: true,
+        participantes: todosVals.length,
+        minimoNecessario: minGrupo,
+        media: Math.round(mediaAparada(todosVals, minAparar, pctAparo) * 10000) / 10000,
+        mediana: Math.round(mediana(todosVals) * 10000) / 10000,
+      }
+    : {
+        consolidado: false,
+        participantes: todosVals.length,
+        minimoNecessario: minGrupo,
+        media: null,
+        mediana: null,
+      };
+
   return {
     anoReferencia: anoNum,
     minimoPorGrupo: minGrupo,
     totalParticipantes: linhas.length,
+    geral,
     segmentos: porSegmento,
     evolucao,
   };

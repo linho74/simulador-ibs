@@ -61,8 +61,9 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
 
     // Parâmetros Validados
     doc.fillColor('#0f172a').fontSize(10.5).font('Helvetica-Bold').text('Parâmetros Tributários Validados');
+    const taxaComb = op.aliqIbsPct != null && op.aliqCbsPct != null ? (op.aliqIbsPct + op.aliqCbsPct).toFixed(2) + '%' : '—';
     doc.moveDown(0.25).fontSize(9.2).font('Helvetica').fillColor('#334155')
-      .text(`IBS efetivo: ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} | CBS efetiva: ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} | Crédito médio sobre aquisições elegíveis: ${op.creditRatePct != null ? op.creditRatePct.toFixed(2) + '%' : 'não informado'}`);
+      .text(`IBS efetivo: ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} | CBS efetiva: ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} | Crédito sobre aquisições elegíveis: ${taxaComb} (soma integral IBS + CBS)`);
     doc.moveDown(0.8);
 
     // Quadro Comparativo Lado a Lado (Cenário A vs Cenário B)

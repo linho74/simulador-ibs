@@ -37,3 +37,17 @@ CREATE TABLE IF NOT EXISTS marketing_optin (
   segment VARCHAR(20) NOT NULL CHECK (segment IN ('servicos', 'varejo', 'misto')),
   consented_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Códigos temporários de verificação anti-robô por e-mail (sem armazenar e-mail em claro)
+CREATE TABLE IF NOT EXISTS verification_codes (
+  id BIGSERIAL PRIMARY KEY,
+  email_hash CHAR(64) NOT NULL,
+  code_hash CHAR(64) NOT NULL,
+  expires_at TIMESTAMPTZ NOT NULL,
+  attempts SMALLINT NOT NULL DEFAULT 0,
+  verified BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS ix_verification_codes_email_hash
+  ON verification_codes (email_hash, expires_at);

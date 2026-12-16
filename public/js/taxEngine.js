@@ -207,7 +207,8 @@ function validar(entrada, _params) {
   return { missingParams, erros, avisos, mesesNorm, officialParams, b2bSalesPct };
 }
 
-function montarHipoteses({ dasConsumptionPortionInformed, creditMethodUsed, b2bSalesPct }) {
+function montarHipoteses({ dasConsumptionPortionInformed, creditMethodUsed, b2bSalesPct, totalCombinedRatePct }) {
+  const taxaTxt = totalCombinedRatePct != null ? `${Number(totalCombinedRatePct).toFixed(2)}% (soma integral IBS + CBS)` : 'soma integral IBS + CBS';
   const list = [
     {
       id: 'H1',
@@ -229,10 +230,10 @@ function montarHipoteses({ dasConsumptionPortionInformed, creditMethodUsed, b2bS
       texto: creditMethodUsed === 'highlighted'
         ? 'Foram utilizados os créditos de IBS e CBS efetivamente destacados nos XMLs importados ou informados diretamente na tabela de entradas.'
         : creditMethodUsed === 'mixed'
-          ? 'Para competências com IBS/CBS destacados utilizou-se o valor destacado; nas demais competências aplicou-se o percentual médio de crédito informado sobre as aquisições elegíveis.'
+          ? `Para competências com IBS/CBS destacados utilizou-se o valor destacado; nas demais competências aplicou-se a soma integral IBS + CBS (${taxaTxt}) sobre as aquisições elegíveis.`
           : creditMethodUsed === 'estimated_rate'
-            ? 'Como não houve destaque direto de <vIBS>/<vCBS> nos XMLs, os créditos foram estimados aplicando o percentual médio informado sobre as aquisições elegíveis.'
-            : 'Nenhum crédito destacado ou percentual estimado sobre aquisições foi informado; os créditos nas entradas foram considerados como R$ 0,00.',
+            ? `Como não houve destaque direto de <vIBS>/<vCBS> nos XMLs, os créditos sobre aquisições elegíveis foram apurados aplicando a soma integral IBS + CBS: ${taxaTxt}.`
+            : `Nenhuma aquisição elegível ou crédito destacado foi informado; quando houver aquisições sem destaque, aplica-se a soma integral IBS + CBS (${taxaTxt}).`,
       status: 'hipotese',
     },
     {
@@ -374,8 +375,12 @@ function simular(entrada, params) {
 
   const aliqIbsPct = officialParams.aliqIbsPct;
   const aliqCbsPct = officialParams.aliqCbsPct;
-  const aliqTotalPct = aliqIbsPct + aliqCbsPct;
-  const creditRatePct = officialParams.creditRatePct;
+  const totalCombinedRatePct = Number((aliqIbsPct + aliqCbsPct).toFixed(4));
+  const aliqTotalPct = totalCombinedRatePct;
+  // Garantia metodológica: o percentual médio de crédito sobre aquisições elegíveis é sempre IBS + CBS
+  officialParams.creditRatePct = totalCombinedRatePct;
+  officialParams.totalCombinedRatePct = totalCombinedRatePct;
+  const creditRatePct = totalCombinedRatePct;
 
   const mesesOrdenados = [...mesesNorm].sort((a, b) => a.competencia.localeCompare(b.competencia));
   const monthsCount = mesesOrdenados.length;
@@ -577,6 +582,7 @@ function simular(entrada, params) {
     dasConsumptionPortionInformed,
     creditMethodUsed,
     b2bSalesPct,
+    totalCombinedRatePct,
   });
 
   const results = {
@@ -662,6 +668,7 @@ function simular(entrada, params) {
 }
 
 const TaxEngine = {
+  evaluate: simular,
   simulate: simular,
   simular,
   validate: validar,
@@ -674,6 +681,7 @@ const TaxEngine = {
 
 const exportsObj = {
   TaxEngine,
+  evaluate: simular,
   simulate: simular,
   simular,
   validate: validar,

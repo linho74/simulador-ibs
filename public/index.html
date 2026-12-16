@@ -66,17 +66,38 @@
           </div>
         </div>
 
-        <aside class="hero-card" aria-label="Comparativo resumido dos cenários">
-          <h3>O que a plataforma compara</h3>
-          <div class="hero-compare">
-            <div class="hero-scenario">
-              <strong>Cenário A — Situação atual (dentro do DAS)</strong>
-              <p>Tributos unificados no DAS, com alíquota efetiva progressiva do Simples Nacional e transferência limitada de créditos aos clientes.</p>
+        <aside class="hero-card highlight-impact-panel" aria-label="Média geral de impacto tributário das simulações" aria-live="polite">
+          <div class="card-header" style="margin-bottom: 10px;">
+            <div>
+              <span class="kpi-label">Indicador Consolidado Geral</span>
+              <h3 style="margin: 2px 0 0;">Variação média de carga tributária</h3>
             </div>
-            <div class="hero-scenario">
-              <strong>Cenário B — IBS e CBS fora do DAS (regime regular)</strong>
-              <p>Retirada de PIS/Cofins e da parcela de ICMS/ISS do DAS, com apuração não cumulativa de IBS e CBS e aproveitamento de créditos sobre aquisições.</p>
+            <span class="badge badge-neutral" id="hero-badge-geral">Em consolidação</span>
+          </div>
+
+          <div class="highlight-impact-value pendente" id="hero-media-geral">Indicador em consolidação</div>
+          <p class="hint" id="hero-sub-geral" style="margin: 0 0 12px;">
+            Aguardando primeiras simulações válidas e anonimizadas (mínimo de 3 empresas).
+          </p>
+
+          <div class="highlight-segments-mini">
+            <div class="mini-seg">
+              <span>Serviços</span>
+              <strong id="hero-mini-servicos">—</strong>
             </div>
+            <div class="mini-seg">
+              <span>Varejo</span>
+              <strong id="hero-mini-varejo">—</strong>
+            </div>
+            <div class="mini-seg">
+              <span>Misto</span>
+              <strong id="hero-mini-misto">—</strong>
+            </div>
+          </div>
+
+          <div class="kpi-meta" style="margin-top: 12px; padding-top: 10px;">
+            <span id="hero-participantes-geral">Participantes válidos: 0/3</span>
+            <span>Base 100% anonimizada (LGPD)</span>
           </div>
         </aside>
       </div>

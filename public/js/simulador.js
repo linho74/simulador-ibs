@@ -4,6 +4,9 @@
   let paramsReferencia = null;
   let paramsEditadosManualmente = false;
   let ultimoCnpjConsultado = '';
+  let codigoEnviadoParaEmail = '';
+  let servidorVerificacaoOffline = false;
+  let timerReenvio = null;
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   function escapeHtml(str) {
@@ -373,9 +376,23 @@
     });
   }
 
+  function sincronizarCreditoCombinado() {
+    const elIbs = document.getElementById('param-aliq-ibs');
+    const elCbs = document.getElementById('param-aliq-cbs');
+    const elCred = document.getElementById('param-credit-rate');
+    if (!elCred) return;
+    const ibs = parseOptionalNumber(elIbs);
+    const cbs = parseOptionalNumber(elCbs);
+    if (ibs != null && cbs != null) {
+      elCred.value = (ibs + cbs).toFixed(2);
+    } else {
+      elCred.value = '';
+    }
+  }
+
   function aplicarReferenciaAno(forcar = false) {
     if (!paramsReferencia || (paramsEditadosManualmente && !forcar)) return;
-    const ano = String(document.getElementById('ano-simulado')?.value || '2033');
+    const ano = String(document.getElementById('ano-simulado')?.value || '2027');
     const redId = document.getElementById('reducao-aliquota')?.value || 'geral';
     const t = paramsReferencia.transicaoAnos && paramsReferencia.transicaoAnos[ano];
     const redObj = (paramsReferencia.reducoes || []).find((r) => r.id === redId);
@@ -390,17 +407,15 @@
 
     const aliqIbsEfetivaPct = +(ibsAno * (1 - reducao) * 100).toFixed(2);
     const aliqCbsEfetivaPct = +(cbsAno * (1 - reducao) * 100).toFixed(2);
-    const creditRateSugeridoPct = +((ibsAno + cbsAno) * 100).toFixed(2);
 
     const elIbs = document.getElementById('param-aliq-ibs');
     const elCbs = document.getElementById('param-aliq-cbs');
-    const elCred = document.getElementById('param-credit-rate');
     const elRef = document.getElementById('param-ref-normativa');
     const badge = document.getElementById('badge-params-origem');
 
-    if (elIbs) elIbs.value = aliqIbsEfetivaPct;
-    if (elCbs) elCbs.value = aliqCbsEfetivaPct;
-    if (elCred) elCred.value = creditRateSugeridoPct;
+    if (elIbs) elIbs.value = aliqIbsEfetivaPct.toFixed(2);
+    if (elCbs) elCbs.value = aliqCbsEfetivaPct.toFixed(2);
+    sincronizarCreditoCombinado();
     if (elRef) {
       elRef.value = ano === '2033'
         ? 'Vigência plena 2033 — LC 214/2025'
@@ -463,7 +478,7 @@
 
     const ibs = parseOptionalNumber(document.getElementById('param-aliq-ibs'));
     const cbs = parseOptionalNumber(document.getElementById('param-aliq-cbs'));
-    const credRate = parseOptionalNumber(document.getElementById('param-credit-rate'));
+    const credRate = ibs != null && cbs != null ? Number((ibs + cbs).toFixed(4)) : null;
 
     const set = (id, txt) => { const el = document.getElementById(id); if (el) el.textContent = txt; };
     set('side-segmento', segLabels[seg] || '—');
@@ -474,6 +489,7 @@
     set('side-consumo', brl(cons));
     set('side-entradas', brl(totEnt));
     set('side-aliquotas', `${ibs != null ? ibs.toFixed(2) + '%' : '—'} / ${cbs != null ? cbs.toFixed(2) + '%' : '—'}`);
+    set('side-credito-taxa', credRate != null ? `${credRate.toFixed(2)}%` : '—');
 
     const prevBox = document.getElementById('side-preview');
     const prevTxt = document.getElementById('side-preview-text');
@@ -528,6 +544,95 @@
     const cbs = parseOptionalNumber(document.getElementById('param-aliq-cbs'));
     document.getElementById('rev-entradas').textContent =
       `Aquisições: ${brl(totEnt)} • Créditos destacados: ${brl(totCred)} • IBS: ${ibs != null ? ibs + '%' : 'não informado'} / CBS: ${cbs != null ? cbs + '%' : 'não informada'}`;
+
+    const emailAtual = document.getElementById('email')?.value.trim() || '';
+    const displayEmail = document.getElementById('verif-email-display');
+    if (displayEmail) displayEmail.textContent = emailAtual || 'não informado (volte à Etapa 1)';
+  }
+
+  function definirStatusVerif(texto, tipo = 'neutral') {
+    const el = document.getElementById('verif-status');
+    if (!el) return;
+    el.textContent = texto;
+    el.style.color = tipo === 'error'
+      ? 'var(--red-700)'
+      : tipo === 'success'
+        ? 'var(--green-700)'
+        : 'var(--gray-600)';
+  }
+
+  function iniciarContagemReenvio(segundos = 60) {
+    const btn = document.getElementById('btn-enviar-codigo');
+    const cnt = document.getElementById('verif-countdown');
+    if (timerReenvio) clearInterval(timerReenvio);
+    let restante = segundos;
+    if (btn) btn.disabled = true;
+    if (cnt) cnt.textContent = `Reenvio disponível em ${restante}s`;
+    timerReenvio = setInterval(() => {
+      restante -= 1;
+      if (restante <= 0) {
+        clearInterval(timerReenvio);
+        timerReenvio = null;
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Reenviar código';
+        }
+        if (cnt) cnt.textContent = '';
+      } else if (cnt) {
+        cnt.textContent = `Reenvio disponível em ${restante}s`;
+      }
+    }, 1000);
+  }
+
+  async function solicitarCodigoVerificacao() {
+    const email = document.getElementById('email')?.value.trim() || '';
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      definirStatusVerif('Informe um e-mail válido na Etapa 1 antes de solicitar o código.', 'error');
+      return;
+    }
+
+    const btn = document.getElementById('btn-enviar-codigo');
+    if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+    definirStatusVerif('Enviando código de 6 dígitos...', 'neutral');
+    servidorVerificacaoOffline = false;
+
+    const apiBase = window.API_BASE_URL || '';
+    try {
+      const res = await fetch(`${apiBase}/api/auth/send-code`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) {
+        throw new Error('OFFLINE_SERVER');
+      }
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 429 && data.retryAfterSeconds) {
+          iniciarContagemReenvio(data.retryAfterSeconds);
+        } else if (btn) {
+          btn.disabled = false;
+          btn.textContent = 'Enviar código de verificação';
+        }
+        definirStatusVerif(data.erro || data.error || 'Não foi possível enviar o código.', 'error');
+        return;
+      }
+
+      codigoEnviadoParaEmail = email.toLowerCase();
+      const wrap = document.getElementById('verif-code-wrap');
+      if (wrap) wrap.style.display = 'block';
+      document.getElementById('input-codigo-verificacao')?.focus();
+      definirStatusVerif(data.mensagem || 'Código enviado! Verifique sua caixa de entrada.', 'success');
+      iniciarContagemReenvio(data.retryAfterSeconds || 60);
+    } catch (e) {
+      servidorVerificacaoOffline = true;
+      if (btn) { btn.disabled = false; btn.textContent = 'Tentar enviar novamente'; }
+      definirStatusVerif(
+        'Servidor de verificação offline no momento. Você ainda pode clicar em "Validar e executar simulação" para gerar seu relatório individual localmente.',
+        'error'
+      );
+    }
   }
 
   async function enviarPdfs(files, inputEl) {
@@ -782,6 +887,54 @@
     };
 
     const btn = document.getElementById('btn-executar-simulacao');
+    const apiBase = window.API_BASE_URL || '';
+    const emailInformado = payload.empresa.email;
+    const codigoDigitado = String(document.getElementById('input-codigo-verificacao')?.value || '').replace(/\D/g, '');
+    let verificationToken = null;
+
+    // 0. Validação anti-robô por código de 6 dígitos (quando servidor não está em modo offline)
+    if (!servidorVerificacaoOffline) {
+      if (codigoDigitado.length !== 6) {
+        definirStatusVerif(
+          codigoEnviadoParaEmail === emailInformado.toLowerCase()
+            ? 'Digite o código de 6 dígitos recebido no seu e-mail antes de executar a simulação.'
+            : 'Clique em "Enviar código de verificação" e informe o código de 6 dígitos recebido no seu e-mail.',
+          'error'
+        );
+        document.getElementById('input-codigo-verificacao')?.focus();
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Validando código...';
+      try {
+        const resVer = await fetch(`${apiBase}/api/auth/verify-code`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: emailInformado, code: codigoDigitado }),
+        });
+        const ctVer = (resVer.headers.get('content-type') || '').toLowerCase();
+        if (ctVer.includes('application/json')) {
+          const dataVer = await resVer.json();
+          if (!resVer.ok) {
+            definirStatusVerif(dataVer.erro || dataVer.error || 'Código inválido ou expirado.', 'error');
+            btn.disabled = false;
+            btn.textContent = 'Validar e executar simulação';
+            return;
+          }
+          verificationToken = dataVer.verificationToken || null;
+          definirStatusVerif('E-mail verificado com sucesso! Processando simulação...', 'success');
+        }
+      } catch (_) {
+        // Servidor ficou offline — prossegue no fallback local abaixo sem travar o relatório individual
+        servidorVerificacaoOffline = true;
+      }
+    }
+
+    if (verificationToken) {
+      payload.verificationToken = verificationToken;
+    }
+
     btn.disabled = true;
     btn.textContent = 'Processando simulação...';
 
@@ -801,7 +954,6 @@
     } catch (_) { /* noop */ }
 
     // 2. Tenta sincronizar com o servidor Node.js (estatísticas anonimizadas + opt-in + PDF/e-mail)
-    const apiBase = window.API_BASE_URL || '';
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const timeoutId = controller ? setTimeout(() => controller.abort(), 5000) : null;
 
@@ -854,14 +1006,18 @@
 
     carregarParametrosReferencia();
 
-    ['param-aliq-ibs', 'param-aliq-cbs', 'param-credit-rate', 'param-ref-normativa'].forEach((id) => {
+    ['param-aliq-ibs', 'param-aliq-cbs', 'param-ref-normativa'].forEach((id) => {
       document.getElementById(id)?.addEventListener('input', () => {
         paramsEditadosManualmente = true;
+        if (id === 'param-aliq-ibs' || id === 'param-aliq-cbs') {
+          sincronizarCreditoCombinado();
+        }
         const badge = document.getElementById('badge-params-origem');
         if (badge) {
           badge.textContent = 'Personalizado pelo usuário';
           badge.className = 'badge badge-inconclusivo';
         }
+        atualizarResumoParcial();
       });
     });
 
@@ -946,6 +1102,11 @@
       }
     });
     document.getElementById('btn-buscar-cnpj')?.addEventListener('click', () => buscarDadosCnpj(true));
+    document.getElementById('btn-enviar-codigo')?.addEventListener('click', solicitarCodigoVerificacao);
+    const inputCod = document.getElementById('input-codigo-verificacao');
+    inputCod?.addEventListener('input', () => {
+      inputCod.value = inputCod.value.replace(/\D/g, '').slice(0, 6);
+    });
 
     document.getElementById('form-simulacao')?.addEventListener('input', atualizarResumoParcial);
     document.getElementById('form-simulacao')?.addEventListener('change', atualizarResumoParcial);

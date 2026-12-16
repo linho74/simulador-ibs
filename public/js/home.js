@@ -23,6 +23,37 @@
         quorumBadge.textContent = `Privacidade estatística: mínimo de ${data.minimoPorGrupo} empresas por grupo`;
       }
 
+      // Painel de destaque na primeira dobra (média geral consolidada)
+      const heroVal = document.getElementById('hero-media-geral');
+      const heroBadge = document.getElementById('hero-badge-geral');
+      const heroSub = document.getElementById('hero-sub-geral');
+      const heroPart = document.getElementById('hero-participantes-geral');
+      const geral = data.geral;
+      if (geral && heroVal && heroBadge) {
+        if (geral.consolidado && geral.media != null) {
+          const isReducao = geral.media < 0;
+          const isAumento = geral.media > 0;
+          const cls = isReducao ? 'economia' : isAumento ? 'aumento' : 'inconclusivo';
+          heroVal.className = `highlight-impact-value ${cls}`;
+          heroVal.textContent = fmtPct(geral.media);
+          heroBadge.className = `badge badge-${cls}`;
+          heroBadge.textContent = isReducao ? 'Redução média estimada' : isAumento ? 'Aumento médio estimado' : 'Variação neutra';
+          if (heroSub) {
+            heroSub.textContent = `Mediana geral: ${fmtPct(geral.mediana)} • Baseada exclusivamente em simulações reais verificadas.`;
+          }
+          if (heroPart) heroPart.textContent = `Participantes válidos: ${geral.participantes} empresa(s)`;
+        } else {
+          heroVal.className = 'highlight-impact-value pendente';
+          heroVal.textContent = 'Indicador em consolidação';
+          heroBadge.className = 'badge badge-neutral';
+          heroBadge.textContent = 'Em consolidação';
+          if (heroSub) {
+            heroSub.textContent = `Indicador em consolidação — aguardando primeiras simulações válidas (quórum mínimo: ${geral.minimoNecessario} empresas).`;
+          }
+          if (heroPart) heroPart.textContent = `Participantes válidos: ${geral.participantes}/${geral.minimoNecessario}`;
+        }
+      }
+
       const segs = ['servicos', 'varejo', 'misto'];
       let algumConsolidado = false;
       let todosConsolidados = true;
@@ -34,6 +65,7 @@
         const valor = document.getElementById(`valor-${seg}`);
         const med = document.getElementById(`mediana-${seg}`);
         const qtd = document.getElementById(`qtd-${seg}`);
+        const mini = document.getElementById(`hero-mini-${seg}`);
 
         if (info.consolidado) {
           algumConsolidado = true;
@@ -46,10 +78,15 @@
             valor.className = `kpi-value ${cls}`;
             valor.textContent = fmtPct(info.media);
           }
+          if (mini) {
+            mini.className = cls;
+            mini.textContent = fmtPct(info.media);
+          }
           if (med) med.textContent = `Mediana: ${fmtPct(info.mediana)}`;
           if (qtd) qtd.textContent = `Participantes: ${info.participantes}`;
         } else {
           todosConsolidados = false;
+          if (mini) mini.textContent = `${info.participantes}/${info.minimoNecessario}`;
           if (qtd) qtd.textContent = `Participantes: ${info.participantes}/${info.minimoNecessario}`;
         }
       });

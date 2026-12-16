@@ -17,6 +17,7 @@ const { interpretar: interpretarPgdas } = require('../server/parsers/pgdas');
 const xmlLocal = require('../public/js/xmlLocal');
 const pgdasLocal = require('../public/js/pgdasLocal');
 const cnpjService = require('../server/services/cnpj');
+const verificacaoEmail = require('../server/services/verificacaoEmail');
 const parametros = require('../server/engine/parametros');
 const estatisticas = require('../server/services/estatisticas');
 const app = require('../server/index');
@@ -92,14 +93,14 @@ test('TaxEngine: calcula Cenário A vs Cenário B com créditos destacados e com
   assert.equal(r.b2bCreditTransferDelta, 25200);
 });
 
-test('TaxEngine: gera alerta quando parcela de consumo do DAS não é informada e quando há saldo credor acumulado', () => {
-  const rel = TaxEngine.simulate({
+test('TaxEngine: gera alerta quando parcela de consumo do DAS não é informada e quando há saldo credor acumulado (forçando crédito = IBS + CBS)', () => {
+  const rel = TaxEngine.evaluate({
     anoSimulado: 2027,
     empresa: { segmento: 'servicos' },
     officialParams: {
       aliqIbsPct: 0.1,
-      aliqCbsPct: 8.7,
-      creditRatePct: 20,
+      aliqCbsPct: 10.4,
+      creditRatePct: 99, // divergente — o motor deve ignorar e aplicar 0.1 + 10.4 = 10.5%
       referenciaNormativa: 'Transição 2027 — LC 214/2025',
     },
     meses: [
@@ -108,18 +109,19 @@ test('TaxEngine: gera alerta quando parcela de consumo do DAS não é informada 
         receita: 50000,
         dasTotal: 6000,
         dasConsumptionPortion: 0, // não informada
-        entradas: { eligibleEntries: 40000, creditIbs: 0, creditCbs: 0 }, // 20% = 8000 > débito 4400
+        entradas: { eligibleEntries: 80000, creditIbs: 0, creditCbs: 0 }, // 10,5% de 80.000 = 8.400 > débito 5.250
       },
     ],
   });
 
   const r = rel.results;
+  assert.equal(rel.officialParams.creditRatePct, 10.5);
   assert.equal(r.dasConsumptionPortionInformed, false);
   assert.equal(r.b2bCreditTransferScenarioA, null);
-  assert.equal(r.grossIvaTotal, 4400);
-  assert.equal(r.estimatedCredits, 8000);
+  assert.equal(r.grossIvaTotal, 5250);
+  assert.equal(r.estimatedCredits, 8400);
   assert.equal(r.netIvaOutside, 0);
-  assert.equal(r.accumulatedCredit, 3600);
+  assert.equal(r.accumulatedCredit, 3150);
   assert.ok(rel.alerts.some((a) => a.code === 'missing_das_consumption_portion'));
   assert.ok(rel.alerts.some((a) => a.code === 'accumulated_credit'));
 });
@@ -364,4 +366,100 @@ test('Parâmetros Transição 2027: CBS 10,40% + IBS 0,10% = 10,50%', () => {
   assert.equal(Number((aliq2027.cbs * 100).toFixed(2)), 10.4);
   assert.equal(Number((aliq2027.ibs * 100).toFixed(2)), 0.1);
   assert.equal(Number((aliq2027.total * 100).toFixed(2)), 10.5);
+});
+
+test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), verify-code e trava em /api/simulations', async () => {
+  verificacaoEmail.resetarParaTestes();
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  const email = 'verificado@empresa.com.br';
+
+  // Captura código emitido no console em devMode
+  let codigoCapturado = null;
+  const origLog = console.log;
+  console.log = (...args) => {
+    const m = String(args.join(' ')).match(/\b(\d{6})\b/);
+    if (m) codigoCapturado = m[1];
+  };
+
+  try {
+    // 1. Envia código (devMode sem BREVO_API_KEY)
+    const resSend = await fetch(`http://127.0.0.1:${port}/api/auth/send-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    assert.equal(resSend.status, 200);
+    const sendBody = await resSend.json();
+    assert.equal(sendBody.ok, true);
+    assert.equal(sendBody.devMode, true);
+    assert.ok(/^\d{6}$/.test(codigoCapturado));
+
+    // 2. Rate limit imediato (< 60s) retorna 429
+    const resRate = await fetch(`http://127.0.0.1:${port}/api/auth/send-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email }),
+    });
+    assert.equal(resRate.status, 429);
+
+    // 3. Código errado retorna 400 e decrementa tentativas
+    const resWrong = await fetch(`http://127.0.0.1:${port}/api/auth/verify-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code: '000000' === codigoCapturado ? '111111' : '000000' }),
+    });
+    assert.equal(resWrong.status, 400);
+    const wrongBody = await resWrong.json();
+    assert.equal(wrongBody.attemptsRemaining, 4);
+
+    // 4. Código correto retorna verificationToken
+    const resOk = await fetch(`http://127.0.0.1:${port}/api/auth/verify-code`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, code: codigoCapturado }),
+    });
+    assert.equal(resOk.status, 200);
+    const okBody = await resOk.json();
+    assert.equal(okBody.verified, true);
+    assert.ok(okBody.verificationToken);
+
+    // 5. /api/simulations sem token NÃO grava estatística; com token válido GRAVA
+    const payloadBase = {
+      anoSimulado: 2027,
+      empresa: { segmento: 'servicos', email, faturamentoMedio: 50000, uf: 'SP' },
+      officialParams: { aliqIbsPct: 0.1, aliqCbsPct: 10.4, creditRatePct: 10.5 },
+      meses: [{ competencia: '2026-01', receita: 50000, dasTotal: 6000, dasConsumptionPortion: 2500, entradas: { eligibleEntries: 10000 } }],
+      consentimentoEstatistica: true,
+    };
+
+    const resSemToken = await fetch(`http://127.0.0.1:${port}/api/simulations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadBase),
+    });
+    const bodySemToken = await resSemToken.json();
+    assert.equal(bodySemToken.emailVerificado, false);
+    assert.equal(bodySemToken.estatisticaRegistrada, false);
+
+    const resComToken = await fetch(`http://127.0.0.1:${port}/api/simulations`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...payloadBase, verificationToken: okBody.verificationToken }),
+    });
+    assert.equal(resComToken.status, 200);
+    const bodyComToken = await resComToken.json();
+    assert.equal(bodyComToken.emailVerificado, true);
+    assert.equal(bodyComToken.estatisticaRegistrada, true);
+
+    // 6. GET /api/stats/public inclui objeto geral
+    const resStats = await fetch(`http://127.0.0.1:${port}/api/stats/public?ano=2027`);
+    const stats = await resStats.json();
+    assert.ok(stats.geral);
+    assert.equal(stats.geral.minimoNecessario, 3);
+  } finally {
+    console.log = origLog;
+    await new Promise((resolve) => server.close(resolve));
+  }
 });
