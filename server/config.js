@@ -5,6 +5,36 @@ const crypto = require('node:crypto');
 
 const ROOT = path.join(__dirname, '..');
 
+// Carrega variáveis de .env na raiz sem sobrescrever variáveis já definidas no ambiente
+(function loadDotEnv() {
+  const envFile = path.join(ROOT, '.env');
+  if (!fs.existsSync(envFile)) return;
+  try {
+    const lines = fs.readFileSync(envFile, 'utf8').split(/\r?\n/);
+    for (const raw of lines) {
+      const line = raw.trim();
+      if (!line || line.startsWith('#')) continue;
+      const idx = line.indexOf('=');
+      if (idx <= 0) continue;
+      const key = line.slice(0, idx).trim();
+      let val = line.slice(idx + 1).trim();
+      if ((val.startsWith('"') && val.endsWith('"')) || (val.startsWith("'") && val.endsWith("'"))) {
+        val = val.slice(1, -1);
+      }
+      if (process.env[key] === undefined) process.env[key] = val;
+    }
+  } catch (_) {
+    // Ignora falha de leitura de .env opcional
+  }
+})();
+
+function envNum(key, fallback) {
+  const raw = process.env[key];
+  if (raw === undefined || raw === '') return fallback;
+  const n = Number(String(raw).replace(',', '.'));
+  return Number.isFinite(n) ? n : fallback;
+}
+
 function loadSecret() {
   if (process.env.DEDUP_SECRET_SALT) return process.env.DEDUP_SECRET_SALT;
   if (process.env.APP_SECRET) return process.env.APP_SECRET;
@@ -18,6 +48,13 @@ function loadSecret() {
 module.exports = {
   ROOT,
   port: Number(process.env.PORT || 3000),
+  taxRates: (() => {
+    const aliqIbs = envNum('DEFAULT_ALIQ_IBS', 0.1);
+    const aliqCbs = envNum('DEFAULT_ALIQ_CBS', 10.4);
+    const defaultCreditRate = Number((aliqIbs + aliqCbs).toFixed(4));
+    const taxRef = process.env.DEFAULT_TAX_REF || 'Transição Reforma Tributária (CBS 10,4% + IBS 0,1%)';
+    return { aliqIbs, aliqCbs, defaultCreditRate, taxRef };
+  })(),
   databaseUrl: process.env.DATABASE_URL || null,
   apiBrasilToken: process.env.APIBRASIL_TOKEN || null,
   brevo: {

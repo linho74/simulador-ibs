@@ -428,13 +428,41 @@
     if (forcar) paramsEditadosManualmente = false;
   }
 
+  let taxRatesEnv = {
+    aliqIbs: 0.1,
+    aliqCbs: 10.4,
+    defaultCreditRate: 10.5,
+    taxRef: 'Transição Reforma Tributária (CBS 10,4% + IBS 0,1%)',
+  };
+
   async function carregarParametrosReferencia() {
     const apiBase = window.API_BASE_URL || '';
+
+    // 1. Carrega alíquotas padrão centralizadas no .env via GET /api/config/tax-rates
+    try {
+      const resRates = await fetch(`${apiBase}/api/config/tax-rates`);
+      if (resRates.ok && (resRates.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
+        const rates = await resRates.json();
+        if (rates && Number.isFinite(Number(rates.aliqIbs)) && Number.isFinite(Number(rates.aliqCbs))) {
+          taxRatesEnv = {
+            aliqIbs: Number(rates.aliqIbs),
+            aliqCbs: Number(rates.aliqCbs),
+            defaultCreditRate: Number((Number(rates.aliqIbs) + Number(rates.aliqCbs)).toFixed(4)),
+            taxRef: rates.taxRef || taxRatesEnv.taxRef,
+          };
+        }
+      }
+    } catch (_) {
+      // Servidor offline — mantém fallback 0.1 / 10.4 / 10.5
+    }
+
+    // 2. Carrega tabela de transição/reduções
     try {
       const res = await fetch(`${apiBase}/api/parametros`);
       if (res.ok && (res.headers.get('content-type') || '').toLowerCase().includes('application/json')) {
         paramsReferencia = await res.json();
-        aplicarReferenciaAno(true);
+        aplicarTaxRatesEnv(true);
+        atualizarResumoParcial();
         return;
       }
     } catch (_) {
@@ -442,7 +470,7 @@
     }
     paramsReferencia = {
       versao: '2027.1-transicao',
-      aliquotas: { cbs: { valor: 0.104 }, ibs: { valor: 0.177 } },
+      aliquotas: { cbs: { valor: taxRatesEnv.aliqCbs / 100 }, ibs: { valor: 0.177 } },
       reducoes: [
         { id: 'geral', reducao: 0 },
         { id: 'red30', reducao: 0.3 },
@@ -450,8 +478,8 @@
         { id: 'zero', reducao: 1 },
       ],
       transicaoAnos: {
-        2027: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: 0.001, ibs_fator: null },
-        2028: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: 0.001, ibs_fator: null },
+        2027: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: taxRatesEnv.aliqIbs / 100, ibs_fator: null },
+        2028: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: taxRatesEnv.aliqIbs / 100, ibs_fator: null },
         2029: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.1 },
         2030: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.2 },
         2031: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 0.3 },
@@ -459,8 +487,25 @@
         2033: { cbs_fator: 1, cbs_reducao_pp: 0, ibs_aliquota_fixa: null, ibs_fator: 1 },
       },
     };
-    aplicarReferenciaAno(true);
+    aplicarTaxRatesEnv(true);
     atualizarResumoParcial();
+  }
+
+  function aplicarTaxRatesEnv(forcar = false) {
+    if (paramsEditadosManualmente && !forcar) return;
+    const elIbs = document.getElementById('param-aliq-ibs');
+    const elCbs = document.getElementById('param-aliq-cbs');
+    const elRef = document.getElementById('param-ref-normativa');
+    const badge = document.getElementById('badge-params-origem');
+    if (elIbs) elIbs.value = taxRatesEnv.aliqIbs.toFixed(2);
+    if (elCbs) elCbs.value = taxRatesEnv.aliqCbs.toFixed(2);
+    sincronizarCreditoCombinado();
+    if (elRef) elRef.value = taxRatesEnv.taxRef;
+    if (badge) {
+      badge.textContent = 'Configuração padrão (.env)';
+      badge.className = 'badge badge-blue';
+    }
+    if (forcar) paramsEditadosManualmente = false;
   }
 
   function atualizarResumoParcial() {
@@ -865,7 +910,6 @@
         cnae: document.getElementById('cnae').value.trim(),
         uf: document.getElementById('uf').value,
         municipio: document.getElementById('municipio').value.trim(),
-        faturamentoMedio: Number(document.getElementById('faturamento-medio').value || 0),
         b2bSalesPct,
       },
       enquadramento: {

@@ -1,8 +1,14 @@
 'use strict';
 (function () {
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const pctRatio = (v) => (v == null ? '—' : `${(v * 100).toFixed(2)}%`);
-  const pctSigned = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`);
+  const pctRatio = (v) => (v == null ? '—' : `${(v * 100).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`);
+  const pctSigned = (v) => {
+    if (v == null || !Number.isFinite(Number(v))) return '—';
+    const n = Number(v);
+    const absFmt = Math.abs(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    if (Math.abs(n) < 0.005) return '0,00%';
+    return `${n > 0 ? '+' : '-'}${absFmt}%`;
+  };
   const escapeHtml = (s) => String(s ?? '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -175,6 +181,30 @@
     }
     desc.textContent = `Diferença estimada no período: ${brl(r.diffPeriod)} (${brl(r.monthlyImpact)}/mês • ${brl(r.annualImpact)}/ano projetado).`;
     percEl.textContent = pctSigned(r.diffPct);
+
+    // Bloco KPI principal em alto destaque no topo da página de resultados
+    const kpiBox = document.getElementById('result-kpi-destaque');
+    const kpiBadge = document.getElementById('result-kpi-badge');
+    const kpiVal = document.getElementById('result-kpi-valor');
+    const kpiSub = document.getElementById('result-kpi-sub');
+    if (kpiBox && kpiBadge && kpiVal) {
+      kpiBox.style.display = 'flex';
+      const diffNum = Number(r.diffPct || 0);
+      kpiVal.textContent = pctSigned(diffNum);
+      if (diffNum < -0.005) {
+        kpiBox.className = 'result-hero-kpi reducao';
+        kpiBadge.textContent = 'Redução média estimada na carga/preços';
+      } else if (diffNum > 0.005) {
+        kpiBox.className = 'result-hero-kpi aumento';
+        kpiBadge.textContent = 'Aumento médio estimado na carga/preços';
+      } else {
+        kpiBox.className = 'result-hero-kpi neutro';
+        kpiBadge.textContent = 'Impacto neutro estimado';
+      }
+      if (kpiSub) {
+        kpiSub.textContent = `Comparativo Cenário A (${brl(r.dasTotal)}) vs. Cenário B (${brl(r.simulatedTotal)}) • Impacto mensal médio: ${brl(r.monthlyImpact)}.`;
+      }
+    }
 
     document.getElementById('res-custo-atual').textContent = brl(r.dasTotal);
     document.getElementById('res-carga-atual').textContent = `Carga efetiva atual: ${pctRatio(r.effectiveRateA)}`;

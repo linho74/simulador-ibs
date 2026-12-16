@@ -275,7 +275,7 @@ function resumoDadosDeclarados(entrada, mesesNorm, b2bSalesPct) {
     cnae: emp.cnae || null,
     uf: emp.uf || null,
     municipio: emp.municipio || null,
-    faturamentoMedio: num(emp.faturamentoMedio),
+    faturamentoMedio: mesesNorm.length > 0 ? round2(revenueTotal / mesesNorm.length) : 0,
     b2bSalesPct,
     quantidadeMeses: mesesNorm.length,
     competencias: mesesNorm.map((m) => m.competencia).filter(Boolean).sort(),

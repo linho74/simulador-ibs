@@ -45,8 +45,12 @@ function registrarEstatistica(entrada, relatorio, params) {
   const seg = entrada.empresa && entrada.empresa.segmento;
   if (!SEGMENTOS.includes(seg)) return { salvo: false, motivo: 'segmento_invalido' };
 
+  const receitaMediaMensal = relatorio.results && relatorio.results.monthsCount > 0
+    ? relatorio.results.revenueTotal / relatorio.results.monthsCount
+    : Number((entrada.empresa && entrada.empresa.faturamentoMedio) || 0);
+
   const idParticipante = (entrada.empresa.email || '').trim().toLowerCase()
-    || `${seg}|${entrada.empresa.cnae || ''}|${entrada.empresa.uf || ''}|${faixaFaturamento(entrada.empresa.faturamentoMedio)}`;
+    || `${seg}|${entrada.empresa.cnae || ''}|${entrada.empresa.uf || ''}|${faixaFaturamento(receitaMediaMensal)}`;
   const chaveParticipante = hmac(`part:${idParticipante}:${entrada.anoSimulado}`);
 
   const resumoMeses = (entrada.meses || [])
@@ -58,7 +62,7 @@ function registrarEstatistica(entrada, relatorio, params) {
   const agora = new Date();
   const iso = agora.toISOString();
   const mesRegistro = iso.slice(0, 7);
-  const faixa = faixaFaturamento(entrada.empresa.faturamentoMedio);
+  const faixa = faixaFaturamento(receitaMediaMensal);
   const regiao = REGIOES[String(entrada.empresa.uf || '').toUpperCase()] || null;
 
   db.prepare(`

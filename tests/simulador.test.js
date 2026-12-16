@@ -458,6 +458,15 @@ test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), ver
     const stats = await resStats.json();
     assert.ok(stats.geral);
     assert.equal(stats.geral.minimoNecessario, 3);
+
+    // 7. GET /api/config/tax-rates retorna alíquotas centralizadas do .env
+    const resRates = await fetch(`http://127.0.0.1:${port}/api/config/tax-rates`);
+    assert.equal(resRates.status, 200);
+    const rates = await resRates.json();
+    assert.equal(rates.aliqIbs, 0.1);
+    assert.equal(rates.aliqCbs, 10.4);
+    assert.equal(rates.defaultCreditRate, 10.5);
+    assert.ok(typeof rates.taxRef === 'string' && rates.taxRef.length > 0);
   } finally {
     console.log = origLog;
     await new Promise((resolve) => server.close(resolve));

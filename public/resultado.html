@@ -22,7 +22,7 @@
       <nav class="main-nav" aria-label="Navegação principal">
         <a href="index.html">Visão Geral</a>
         <a href="simulador.html">Nova Simulação</a>
-        <a href="privacidade.html">Privacidade &amp; LGPD</a>
+        <a href="privacidade.html">Privacidade e LGPD</a>
       </nav>
       <div class="header-actions">
         <button type="button" class="btn btn-secondary btn-sm" id="btn-enviar-email">Enviar relatório para meu e-mail</button>
@@ -43,6 +43,20 @@
         <a href="simulador.html" class="btn btn-secondary btn-sm">Refazer simulação</a>
       </div>
     </div>
+
+    <!-- KPI Percentual Principal em Alto Destaque -->
+    <section class="result-hero-kpi neutro" id="result-kpi-destaque" aria-live="polite" style="display:none;">
+      <div>
+        <span class="result-hero-kpi-badge" id="result-kpi-badge">Impacto neutro estimado</span>
+        <p style="margin: 8px 0 0; font-size: 0.92rem; color: inherit;" id="result-kpi-sub">
+          Variação percentual média estimada entre Cenário A (DAS atual) e Cenário B (Simples Híbrido).
+        </p>
+      </div>
+      <div style="text-align: right;">
+        <div class="result-hero-kpi-value" id="result-kpi-valor">0,00%</div>
+        <span style="font-size: 0.78rem; opacity: 0.85;">Variação média estimada (%)</span>
+      </div>
+    </section>
 
     <!-- Banner de veredito (classes possíveis: .economia, .aumento, .inconclusivo) -->
     <section class="verdict-banner inconclusivo" id="verdict-banner" aria-live="polite">

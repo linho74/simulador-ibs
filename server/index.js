@@ -66,6 +66,21 @@ app.get('/api/parametros', (_req, res) => {
   res.json(parametros.publicos());
 });
 
+app.get('/api/config/tax-rates', (_req, res) => {
+  const aliqIbs = Number(process.env.DEFAULT_ALIQ_IBS ?? config.taxRates.aliqIbs);
+  const aliqCbs = Number(process.env.DEFAULT_ALIQ_CBS ?? config.taxRates.aliqCbs);
+  const safeIbs = Number.isFinite(aliqIbs) ? aliqIbs : 0.1;
+  const safeCbs = Number.isFinite(aliqCbs) ? aliqCbs : 10.4;
+  const defaultCreditRate = Number((safeIbs + safeCbs).toFixed(4));
+  const taxRef = process.env.DEFAULT_TAX_REF || config.taxRates.taxRef;
+  res.json({
+    aliqIbs: safeIbs,
+    aliqCbs: safeCbs,
+    defaultCreditRate,
+    taxRef,
+  });
+});
+
 app.get('/api/estatisticas', (req, res) => {
   const ano = Number(req.query.ano || 2027);
   res.json(estatisticas.obterPainelPublico(ano, parametros.ativos()));
