@@ -59,6 +59,9 @@
       </div>
     </section>
 
+    <!-- Alertas automáticos (parcela de consumo ausente / saldo credor acumulado) -->
+    <div id="alertas-automaticos" style="display:grid; gap:12px; margin-bottom:24px;"></div>
+
     <!-- Cards de métricas principais -->
     <section class="grid-4" style="margin-bottom: 24px;" aria-label="Indicadores financeiros principais">
       <article class="card">
@@ -84,6 +87,35 @@
         <div class="kpi-value" id="res-impacto-anual">—</div>
         <span class="hint" id="res-impacto-mensal">Impacto mensal médio: —</span>
       </article>
+    </section>
+
+    <!-- Tabela comparativa lado a lado (Cenário A vs Cenário B) -->
+    <section class="card" style="margin-bottom: 24px;">
+      <div class="card-header">
+        <div>
+          <h3>Comparativo Lado a Lado — Cenário A (DAS Atual) vs. Cenário B (Simples Híbrido)</h3>
+          <p class="hint" style="margin:0;" id="sub-parametros-usados">Discriminação dos componentes tributários e da transferência de crédito B2B no período analisado.</p>
+        </div>
+        <span class="badge badge-blue" id="badge-ref-normativa">LC 214/2025</span>
+      </div>
+      <div class="table-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th>Componente / Indicador</th>
+              <th class="num-col">Cenário A — Simples Tradicional (DAS)</th>
+              <th class="num-col">Cenário B — Simples Híbrido (Fora do DAS)</th>
+            </tr>
+          </thead>
+          <tbody id="tbody-comparativo">
+            <tr>
+              <td colspan="3" style="text-align:center; color: var(--gray-500); padding: 24px;">
+                Execute uma simulação para visualizar o comparativo detalhado lado a lado.
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <!-- Gráficos comparativos -->
@@ -170,6 +202,9 @@
 
   <footer class="site-footer">
     <div class="container">
+      <div id="aviso-servidor-offline" style="display:none; margin-bottom:14px; padding:10px 14px; border-radius:8px; background:rgba(255,255,255,0.08); color:#e2e8f0; font-size:0.84rem;">
+        Modo local ativo: o servidor de estatísticas está offline no momento. Seu relatório individual foi gerado integralmente no navegador e o registro anonimizado foi salvo localmente.
+      </div>
       <div class="footer-bottom" style="padding-top: 0;">
         <span>Estimativa gerada com base nos dados informados e nas regras da Reforma Tributária.</span>
         <a href="privacidade.html">Privacidade e LGPD</a>
@@ -177,6 +212,7 @@
     </div>
   </footer>
   <script src="/vendor/chart.umd.min.js" defer></script>
+  <script src="js/apiConfig.js" defer></script>
   <script src="js/resultado.js" defer></script>
 </body>
 </html>

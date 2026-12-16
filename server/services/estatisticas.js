@@ -33,7 +33,9 @@ function faixaFaturamento(mensal) {
 }
 
 function registrarEstatistica(entrada, relatorio, params) {
-  if (!relatorio || relatorio.situacao !== 'calculado' || !relatorio.resultados) return { salvo: false, motivo: 'nao_calculado' };
+  if (!relatorio || relatorio.situacao !== 'calculado' || relatorio.status === 'inconclusive' || !relatorio.resultados) {
+    return { salvo: false, motivo: 'nao_calculado_ou_inconclusivo' };
+  }
   const pct = relatorio.resultados.percentual;
   const maxValido = params.estatisticas.impacto_maximo_valido.valor;
   if (pct == null || !Number.isFinite(pct) || Math.abs(pct) > maxValido) {

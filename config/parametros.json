@@ -85,9 +85,9 @@
   },
   "estatisticas": {
     "minimo_participantes_grupo": {
-      "valor": 5,
+      "valor": 3,
       "status": "hipotese",
-      "fonte": "Critério de privacidade estatística (k-anonimato) adotado pela plataforma.",
+      "fonte": "Critério de privacidade estatística (k-anonimato, k = 3) adotado pela plataforma.",
       "observacao": ""
     },
     "minimo_para_aparar": {

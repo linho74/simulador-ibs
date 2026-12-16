@@ -30,7 +30,7 @@
       </nav>
 
       <div class="header-actions">
-        <a href="simulador.html" class="btn btn-primary btn-sm">Faça sua simulação gratuita</a>
+        <a href="simulador.html" class="btn btn-secondary btn-sm">Entrar no simulador</a>
       </div>
     </div>
   </header>
@@ -51,9 +51,18 @@
             <a href="#como-funciona" class="btn btn-outline-light btn-lg">Entenda como funciona</a>
           </div>
           <div class="hero-trust" aria-label="Compromissos de transparência e segurança">
-            <span>• Sem retenção permanente de PGDAS-D ou XMLs</span>
-            <span>• Estatísticas 100% anonimizadas (LGPD)</span>
-            <span>• Parâmetros e hipóteses transparentes</span>
+            <span>
+              <svg class="hero-trust-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.25 5.75L8.25 13.75L4.25 9.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Sem retenção permanente de PGDAS-D ou XMLs
+            </span>
+            <span>
+              <svg class="hero-trust-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.25 5.75L8.25 13.75L4.25 9.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Estatísticas 100% anonimizadas (LGPD)
+            </span>
+            <span>
+              <svg class="hero-trust-check" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M16.25 5.75L8.25 13.75L4.25 9.75" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Parâmetros e hipóteses transparentes
+            </span>
           </div>
         </div>
 
@@ -74,7 +83,7 @@
     </section>
 
     <!-- Indicadores Consolidados por Segmento -->
-    <section id="indicadores" class="section">
+    <section id="indicadores" class="section section-indicadores">
       <div class="container">
         <div class="section-header">
           <span class="eyebrow">Painel Estatístico Público</span>
@@ -96,12 +105,12 @@
             <span>Ano de referência padrão das estatísticas</span>
           </div>
           <div>
-            <span class="badge badge-blue">Privacidade estatística: mínimo de 5 empresas por grupo</span>
+            <span class="badge badge-blue" id="badge-quorum">Privacidade estatística: mínimo de 3 empresas por grupo</span>
           </div>
         </div>
 
         <!-- Aviso de consolidação (exibido enquanto não houver amostra suficiente) -->
-        <div class="callout callout-info" id="aviso-consolidacao" style="margin-bottom: 24px;">
+        <div class="callout callout-info" id="aviso-consolidacao" style="margin-bottom: 16px;">
           <div>
             <strong>Resultados em consolidação:</strong> Ainda não há quantidade mínima de empresas participantes em todos os segmentos para divulgar médias públicas confiáveis. Participe com os dados da sua empresa para receber seu relatório individual e contribuir para o painel setorial anonimizado.
           </div>
@@ -306,6 +315,7 @@
     </div>
   </footer>
   <script src="/vendor/chart.umd.min.js" defer></script>
+  <script src="js/apiConfig.js" defer></script>
   <script src="js/home.js" defer></script>
 </body>
 </html>

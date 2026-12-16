@@ -4,8 +4,11 @@
 
   async function carregarPainel() {
     try {
-      const res = await fetch('/api/estatisticas?ano=2033');
+      const apiBase = window.API_BASE_URL || '';
+      const res = await fetch(`${apiBase}/api/estatisticas?ano=2033`);
       if (!res.ok) return;
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (!ct.includes('application/json')) return;
       const data = await res.json();
 
       const totalEl = document.getElementById('total-participantes');
@@ -13,6 +16,11 @@
         totalEl.textContent = data.totalParticipantes > 0
           ? `${data.totalParticipantes} empresa(s)`
           : 'Em consolidação';
+      }
+
+      const quorumBadge = document.getElementById('badge-quorum');
+      if (quorumBadge && data.minimoPorGrupo) {
+        quorumBadge.textContent = `Privacidade estatística: mínimo de ${data.minimoPorGrupo} empresas por grupo`;
       }
 
       const segs = ['servicos', 'varejo', 'misto'];
@@ -77,8 +85,8 @@
       data: {
         labels,
         datasets: [
-          { label: 'Média (%)', data: medias, backgroundColor: '#dc2626', borderRadius: 6 },
-          { label: 'Mediana (%)', data: medianas, backgroundColor: '#7f1d1d', borderRadius: 6 },
+          { label: 'Média (%)', data: medias, backgroundColor: '#0f2544', borderRadius: 6 },
+          { label: 'Mediana (%)', data: medianas, backgroundColor: '#3b6aa0', borderRadius: 6 },
         ],
       },
       options: {
@@ -102,7 +110,7 @@
       data: {
         labels,
         datasets: [
-          { label: 'Serviços (%)', data: evolucao.map((e) => (e.servicos != null ? +(e.servicos * 100).toFixed(2) : null)), borderColor: '#dc2626', tension: 0.25 },
+          { label: 'Serviços (%)', data: evolucao.map((e) => (e.servicos != null ? +(e.servicos * 100).toFixed(2) : null)), borderColor: '#0f2544', tension: 0.25 },
           { label: 'Varejo (%)', data: evolucao.map((e) => (e.varejo != null ? +(e.varejo * 100).toFixed(2) : null)), borderColor: '#059669', tension: 0.25 },
           { label: 'Misto (%)', data: evolucao.map((e) => (e.misto != null ? +(e.misto * 100).toFixed(2) : null)), borderColor: '#d97706', tension: 0.25 },
         ],

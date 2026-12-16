@@ -1,0 +1,293 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const fs = require('node:fs');
+const os = require('node:os');
+const AdmZip = require('adm-zip');
+
+// Usa banco temporário isolado para não poluir data/plataforma.db
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'simulador-ibs-cbs-test-'));
+process.env.DB_FILE = path.join(tmpDir, 'test.db');
+
+const { TaxEngine } = require('../server/engine/simulador');
+const { processarArquivosXml, extrairDeXml } = require('../server/parsers/xmlEntradas');
+const { gerarPdfRelatorio } = require('../server/services/pdfRelatorio');
+const { interpretar: interpretarPgdas } = require('../server/parsers/pgdas');
+const xmlLocal = require('../public/js/xmlLocal');
+const parametros = require('../server/engine/parametros');
+const estatisticas = require('../server/services/estatisticas');
+const app = require('../server/index');
+
+test('TaxEngine: regra de segurança retorna inconclusive e lista parâmetros ausentes sem inventar alíquotas', () => {
+  const rel = TaxEngine.simulate({
+    empresa: { segmento: 'varejo' },
+    officialParams: { aliqIbsPct: null, aliqCbsPct: undefined },
+    meses: [{ competencia: '2026-01', receita: 0, dasTotal: 0, dasConsumptionPortion: 0 }],
+  });
+
+  assert.equal(rel.status, 'inconclusive');
+  assert.equal(rel.situacao, 'insuficiente');
+  assert.equal(rel.results, null);
+  assert.ok(rel.missingParams.includes('revenueTotal'));
+  assert.ok(rel.missingParams.includes('dasTotal'));
+  assert.ok(rel.missingParams.includes('aliqIbsPct'));
+  assert.ok(rel.missingParams.includes('aliqCbsPct'));
+  assert.ok(rel.declaredData);
+  assert.ok(rel.officialParams);
+  assert.ok(Array.isArray(rel.assumptions));
+});
+
+test('TaxEngine: calcula Cenário A vs Cenário B com créditos destacados e competitividade B2B', () => {
+  const rel = TaxEngine.simulate({
+    anoSimulado: 2033,
+    empresa: { segmento: 'varejo', b2bSalesPct: 60 },
+    officialParams: {
+      aliqIbsPct: 17.7,
+      aliqCbsPct: 8.8,
+      creditRatePct: 20, // deve ser ignorado nos meses com crédito destacado
+      referenciaNormativa: 'Vigência plena 2033 — LC 214/2025',
+    },
+    meses: [
+      {
+        competencia: '2026-01',
+        receita: 100000,
+        dasTotal: 10000,
+        dasConsumptionPortion: 5500,
+        entradas: { eligibleEntries: 60000, creditIbs: 15000, creditCbs: 7500 },
+      },
+      {
+        competencia: '2026-02',
+        receita: 100000,
+        dasTotal: 10000,
+        dasConsumptionPortion: 5500,
+        entradas: { eligibleEntries: 60000, creditIbs: 15000, creditCbs: 7500 },
+      },
+    ],
+  });
+
+  assert.equal(rel.status, 'economia');
+  assert.equal(rel.situacao, 'calculado');
+  const r = rel.results;
+  assert.equal(r.revenueTotal, 200000);
+  assert.equal(r.dasTotal, 20000);
+  assert.equal(r.dasConsumptionPortion, 11000);
+  assert.equal(r.dasResidual, 9000);
+  assert.equal(r.grossIbs, 35400);
+  assert.equal(r.grossCbs, 17600);
+  assert.equal(r.grossIvaTotal, 53000);
+  assert.equal(r.estimatedCredits, 45000); // priorizou 22.500 * 2 destacados, sem duplicar com eligibleEntries
+  assert.equal(r.netIvaOutside, 8000);
+  assert.equal(r.accumulatedCredit, 0);
+  assert.equal(r.simulatedTotal, 17000); // 9000 + 8000
+  assert.equal(r.diffPeriod, -3000);
+  assert.equal(r.diffPct, -15);
+  assert.equal(r.monthlyImpact, -1500);
+  assert.equal(r.annualImpact, -18000);
+  // B2B (60%): Cenário A = 11000 * 0.6 = 6600; Cenário B = 53000 * 0.6 = 31800; Delta = 25200
+  assert.equal(r.b2bCreditTransferScenarioA, 6600);
+  assert.equal(r.b2bCreditTransferScenarioB, 31800);
+  assert.equal(r.b2bCreditTransferDelta, 25200);
+});
+
+test('TaxEngine: gera alerta quando parcela de consumo do DAS não é informada e quando há saldo credor acumulado', () => {
+  const rel = TaxEngine.simulate({
+    anoSimulado: 2027,
+    empresa: { segmento: 'servicos' },
+    officialParams: {
+      aliqIbsPct: 0.1,
+      aliqCbsPct: 8.7,
+      creditRatePct: 20,
+      referenciaNormativa: 'Transição 2027 — LC 214/2025',
+    },
+    meses: [
+      {
+        competencia: '2026-03',
+        receita: 50000,
+        dasTotal: 6000,
+        dasConsumptionPortion: 0, // não informada
+        entradas: { eligibleEntries: 40000, creditIbs: 0, creditCbs: 0 }, // 20% = 8000 > débito 4400
+      },
+    ],
+  });
+
+  const r = rel.results;
+  assert.equal(r.dasConsumptionPortionInformed, false);
+  assert.equal(r.b2bCreditTransferScenarioA, null);
+  assert.equal(r.grossIvaTotal, 4400);
+  assert.equal(r.estimatedCredits, 8000);
+  assert.equal(r.netIvaOutside, 0);
+  assert.equal(r.accumulatedCredit, 3600);
+  assert.ok(rel.alerts.some((a) => a.code === 'missing_das_consumption_portion'));
+  assert.ok(rel.alerts.some((a) => a.code === 'accumulated_credit'));
+});
+
+test('XML Parser: extrai vNF, vIBS e vCBS separadamente e deduplica por Id de infNFe (inclusive em ZIP)', () => {
+  const xml1 = `<?xml version="1.0" encoding="UTF-8"?>
+  <nfeProc><NFe><infNFe Id="NFe35260111111111000101550010000000011000000010">
+    <ide><dhEmi>2026-01-15T10:00:00-03:00</dhEmi><nNF>1</nNF><serie>1</serie></ide>
+    <emit><CNPJ>11111111000101</CNPJ><CRT>3</CRT></emit>
+    <total>
+      <ICMSTot><vNF>10000.00</vNF></ICMSTot>
+      <IBSCBSTot><vIBS>1770.00</vIBS><vCBS>880.00</vCBS></IBSCBSTot>
+    </total>
+  </infNFe></NFe></nfeProc>`;
+
+  const xml2Nested = `<?xml version="1.0" encoding="UTF-8"?>
+  <NFe><infNFe Id="NFe35260122222222000102550010000000021000000020">
+    <ide><dhEmi>2026-01-20T12:00:00-03:00</dhEmi><nNF>2</nNF><serie>1</serie></ide>
+    <emit><CNPJ>22222222000102</CNPJ><CRT>3</CRT></emit>
+    <total>
+      <ICMSTot><vNF>5000.00</vNF></ICMSTot>
+      <IBSCBSTot><gIBS><vIBS>500.00</vIBS></gIBS><gCBS><vCBS>250.00</vCBS></gCBS></IBSCBSTot>
+    </total>
+  </infNFe></NFe>`;
+
+  const parsed1 = extrairDeXml(xml1, 'n1.xml');
+  assert.equal(parsed1.ok, true);
+  assert.equal(parsed1.vNF, 10000);
+  assert.equal(parsed1.vIBS, 1770);
+  assert.equal(parsed1.vCBS, 880);
+
+  const zip = new AdmZip();
+  zip.addFile('nota1.xml', Buffer.from(xml1, 'utf8'));
+  zip.addFile('nota1_dup.xml', Buffer.from(xml1, 'utf8')); // duplicada
+  zip.addFile('nota2.xml', Buffer.from(xml2Nested, 'utf8'));
+
+  const res = processarArquivosXml([{ originalname: 'lote.zip', buffer: zip.toBuffer() }]);
+  assert.equal(res.lidos, 2);
+  assert.equal(res.duplicados, 1);
+  assert.equal(res.meses.length, 1);
+  assert.equal(res.meses[0].competencia, '2026-01');
+  assert.equal(res.meses[0].eligibleEntries, 15000);
+  assert.equal(res.meses[0].creditIbs, 2270);
+  assert.equal(res.meses[0].creditCbs, 1130);
+});
+
+test('Estatísticas e LGPD: ignora inconclusivos e aplica quórum k = 3 por segmento', () => {
+  const params = parametros.ativos();
+  assert.equal(params.estatisticas.minimo_participantes_grupo.valor, 3);
+
+  const inconclusivo = TaxEngine.simulate({
+    anoSimulado: 2033,
+    empresa: { segmento: 'varejo', email: 'inc@teste.com' },
+    officialParams: { aliqIbsPct: null, aliqCbsPct: null },
+    meses: [{ competencia: '2026-01', receita: 10000, dasTotal: 1000 }],
+  }, params);
+  assert.equal(estatisticas.registrarEstatistica({ anoSimulado: 2033, empresa: { segmento: 'varejo', email: 'inc@teste.com' }, meses: [] }, inconclusivo, params).salvo, false);
+
+  for (let i = 1; i <= 3; i++) {
+    const entrada = {
+      anoSimulado: 2033,
+      empresa: { segmento: 'varejo', email: `emp${i}@teste.com`, faturamentoMedio: 100000, uf: 'SP' },
+      officialParams: { aliqIbsPct: 17.7, aliqCbsPct: 8.8, creditRatePct: 26.5 },
+      meses: [{ competencia: '2026-01', receita: 100000, dasTotal: 10000, dasConsumptionPortion: 5000, entradas: { eligibleEntries: 80000 } }],
+    };
+    const rel = TaxEngine.simulate(entrada, params);
+    const reg = estatisticas.registrarEstatistica(entrada, rel, params);
+    assert.equal(reg.salvo, true);
+
+    const painel = estatisticas.obterPainelPublico(2033, params);
+    if (i < 3) {
+      assert.equal(painel.segmentos.varejo.consolidado, false);
+      assert.equal(painel.segmentos.varejo.media, null);
+    } else {
+      assert.equal(painel.segmentos.varejo.consolidado, true);
+      assert.equal(painel.segmentos.varejo.participantes, 3);
+      assert.notEqual(painel.segmentos.varejo.media, null);
+    }
+  }
+});
+
+test('PDF Relatório: gera PDF válido em memória para relatório calculado', async () => {
+  const rel = TaxEngine.simulate({
+    anoSimulado: 2033,
+    empresa: { segmento: 'servicos', cnae: '6201-5/01', uf: 'SP', municipio: 'São Paulo', b2bSalesPct: 80 },
+    officialParams: { aliqIbsPct: 17.7, aliqCbsPct: 8.8, creditRatePct: 15, referenciaNormativa: 'Vigência plena 2033 — LC 214/2025' },
+    meses: [{ competencia: '2026-01', receita: 80000, dasTotal: 9600, dasConsumptionPortion: 4200, entradas: { eligibleEntries: 20000 } }],
+  });
+  const pdfBuf = await gerarPdfRelatorio(rel, 'Empresa Teste Ltda');
+  assert.ok(Buffer.isBuffer(pdfBuf));
+  assert.equal(pdfBuf.slice(0, 5).toString('latin1'), '%PDF-');
+  assert.ok(pdfBuf.length > 1000);
+});
+
+test('PGDAS-D Parser: extrai competência, RPA, DAS Total e parcela PIS/Cofins/ICMS/ISS', () => {
+  const linhas = [
+    'Simples Nacional — PGDAS-D',
+    'Período de Apuração: 03/2026',
+    'Receita Bruta do PA (RPA) 100.000,00 0,00 100.000,00',
+    'Total Geral da Empresa',
+    'IRPJ CSLL COFINS PIS INSS/CPP ICMS IPI ISS TOTAL',
+    '500,00 400,00 1.200,00 300,00 3.000,00 2.500,00 0,00 0,00 7.900,00',
+  ];
+  const r = interpretarPgdas(linhas);
+  assert.equal(r.competencia, '2026-03');
+  assert.equal(r.receita, 100000);
+  assert.equal(r.dasTotal, 7900);
+  assert.equal(r.dasConsumptionPortion, 4000); // 1200 + 300 + 2500 + 0
+  assert.equal(r.confianca, 'alta');
+});
+
+test('API Express: 404 em /api/* retorna JSON (nunca HTML) e /vendor/pdfjs serve pdf.min.mjs', async () => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  try {
+    const res404 = await fetch(`http://127.0.0.1:${port}/api/rota-que-nao-existe`);
+    assert.equal(res404.status, 404);
+    assert.ok((res404.headers.get('content-type') || '').includes('application/json'));
+    const body404 = await res404.json();
+    assert.ok(body404.erro && body404.error);
+
+    const resPdfJs = await fetch(`http://127.0.0.1:${port}/vendor/pdfjs/pdf.min.mjs`);
+    assert.equal(resPdfJs.status, 200);
+    await resPdfJs.arrayBuffer();
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test('XmlLocalParser: ignora __MACOSX, arquivos ocultos e não-XML em ZIPs', () => {
+  assert.equal(xmlLocal.isIgnoredZipEntry('__MACOSX/nota.xml'), true);
+  assert.equal(xmlLocal.isIgnoredZipEntry('pasta/__MACOSX/._nota.xml'), true);
+  assert.equal(xmlLocal.isIgnoredZipEntry('._nota.xml'), true);
+  assert.equal(xmlLocal.isIgnoredZipEntry('relatorio.pdf'), true);
+  assert.equal(xmlLocal.isIgnoredZipEntry('notas/2026-01/nfe123.XML'), false);
+});
+
+test('API Express: CORS para localhost:5500 e POST /api/simulations retornam JSON estruturado', async () => {
+  const server = app.listen(0);
+  await new Promise((resolve) => server.once('listening', resolve));
+  const { port } = server.address();
+  try {
+    const resOpt = await fetch(`http://127.0.0.1:${port}/api/simulations`, {
+      method: 'OPTIONS',
+      headers: { Origin: 'http://localhost:5500' },
+    });
+    assert.equal(resOpt.status, 204);
+    assert.equal(resOpt.headers.get('access-control-allow-origin'), 'http://localhost:5500');
+
+    const resSim = await fetch(`http://127.0.0.1:${port}/api/simulations`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Origin: 'http://localhost:5500',
+      },
+      body: JSON.stringify({
+        anoSimulado: 2033,
+        empresa: { segmento: 'varejo', email: 'cors@teste.com', faturamentoMedio: 50000, uf: 'SP' },
+        officialParams: { aliqIbsPct: 17.7, aliqCbsPct: 8.8, creditRatePct: 26.5 },
+        meses: [{ competencia: '2026-01', receita: 50000, dasTotal: 5000, dasConsumptionPortion: 2500, entradas: { eligibleEntries: 40000 } }],
+        consentimentoEstatistica: true,
+      }),
+    });
+    assert.equal(resSim.status, 200);
+    assert.equal(resSim.headers.get('access-control-allow-origin'), 'http://localhost:5500');
+    const body = await resSim.json();
+    assert.ok(body.id && body.token && body.relatorio);
+    assert.equal(body.relatorio.situacao, 'calculado');
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});

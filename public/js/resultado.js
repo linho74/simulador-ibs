@@ -1,30 +1,137 @@
 'use strict';
 (function () {
   const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
-  const pct = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}%`);
+  const pctRatio = (v) => (v == null ? '—' : `${(v * 100).toFixed(2)}%`);
+  const pctSigned = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`);
 
   const params = new URLSearchParams(window.location.search);
   const id = params.get('id');
   const token = params.get('token');
+  const modoLocal = params.get('modo') === 'local';
+  const apiBase = window.API_BASE_URL || '';
+
+  function exibirAvisoOffline() {
+    const el = document.getElementById('aviso-servidor-offline');
+    if (el) el.style.display = 'block';
+  }
+
+  function carregarFallbackLocal() {
+    try {
+      const raw = sessionStorage.getItem('simulador_resultado_local');
+      if (!raw) return false;
+      const pacote = JSON.parse(raw);
+      if (!pacote || !pacote.relatorio) return false;
+      renderizar(pacote);
+      if (pacote.servidorOffline || modoLocal) exibirAvisoOffline();
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  async function lerJsonSeguro(res, msgFallback) {
+    const ct = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ct.includes('application/json')) {
+      await res.text().catch(() => '');
+      throw new Error(msgFallback || `Resposta inesperada do servidor (HTTP ${res.status}).`);
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.erro || data.error || msgFallback || `Erro HTTP ${res.status}.`);
+    return data;
+  }
 
   async function carregarResultado() {
-    if (!id || !token) return;
+    if (modoLocal || !id || !token) {
+      carregarFallbackLocal();
+      return;
+    }
     try {
-      const res = await fetch(`/api/simulacoes/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`);
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.erro || 'Não foi possível carregar a simulação.');
+      const res = await fetch(`${apiBase}/api/simulacoes/${encodeURIComponent(id)}?token=${encodeURIComponent(token)}`);
+      const data = await lerJsonSeguro(res, 'Não foi possível carregar a simulação.');
       renderizar(data);
     } catch (e) {
+      if (carregarFallbackLocal()) {
+        exibirAvisoOffline();
+        return;
+      }
       document.getElementById('verdict-title').textContent = 'Simulação indisponível';
       document.getElementById('verdict-desc').textContent = e.message;
     }
   }
 
+  function renderAlertas(alerts) {
+    const wrap = document.getElementById('alertas-automaticos');
+    if (!wrap) return;
+    wrap.innerHTML = '';
+    if (!alerts || !alerts.length) return;
+    alerts.forEach((a) => {
+      const div = document.createElement('div');
+      const cls = a.severity === 'warning' ? 'callout-warning' : 'callout-info';
+      div.className = `callout ${cls}`;
+      const strong = document.createElement('strong');
+      strong.textContent = a.severity === 'warning' ? 'Atenção: ' : 'Nota técnica: ';
+      const inner = document.createElement('div');
+      inner.appendChild(strong);
+      inner.appendChild(document.createTextNode(a.message));
+      div.appendChild(inner);
+      wrap.appendChild(div);
+    });
+  }
+
+  function renderTabelaComparativa(r, op, d) {
+    const tbody = document.getElementById('tbody-comparativo');
+    if (!tbody) return;
+
+    const sub = document.getElementById('sub-parametros-usados');
+    if (sub && op) {
+      sub.textContent = `Parâmetros validados: IBS ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} • CBS ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} • Crédito médio: ${op.creditRatePct != null ? op.creditRatePct.toFixed(2) + '%' : 'não informado'}`;
+    }
+
+    const b2bLabel = d.b2bSalesPct != null ? ` (${d.b2bSalesPct}% B2B)` : ' (base total)';
+    const b2bA = r.b2bCreditTransferScenarioA != null
+      ? brl(r.b2bCreditTransferScenarioA)
+      : '<span class="badge badge-inconclusivo">Não informada</span>';
+    const b2bB = `${brl(r.b2bCreditTransferScenarioB)} <span class="hint">(+${brl(r.b2bCreditTransferDelta)} vs. Cenário A)</span>`;
+    const saldoNota = r.accumulatedCredit > 0
+      ? `<br><span class="hint">Saldo credor acumulado: ${brl(r.accumulatedCredit)}</span>`
+      : '';
+
+    const rows = [
+      { label: 'Receita Bruta no período', a: brl(r.revenueTotal), b: brl(r.revenueTotal) },
+      { label: 'DAS Atual (Cenário A) vs. DAS Residual (Cenário B)', a: brl(r.dasTotal), b: `${brl(r.dasResidual)} <span class="hint">(dedução: ${brl(r.dasConsumptionPortion)})</span>` },
+      { label: 'Débito Bruto IBS + CBS', a: brl(0), b: `${brl(r.grossIvaTotal)} <span class="hint">(IBS ${brl(r.grossIbs)} + CBS ${brl(r.grossCbs)})</span>` },
+      { label: 'Créditos Aproveitados nas Entradas', a: brl(0), b: `${brl(r.creditsUsed)}${saldoNota}` },
+      { label: 'IBS/CBS Líquido fora do DAS', a: brl(0), b: brl(r.netIvaOutside) },
+      { label: 'Total Tributário no Período', a: brl(r.dasTotal), b: brl(r.simulatedTotal), cls: 'row-total' },
+      { label: 'Carga Tributária Efetiva sobre Receita', a: pctRatio(r.effectiveRateA), b: pctRatio(r.effectiveRateB) },
+      { label: 'Impacto Mensal Médio (R$) / Anual Projetado (R$) / Variação (%)', a: 'Base de referência', b: `${brl(r.monthlyImpact)}/mês • ${brl(r.annualImpact)}/ano • <strong>${pctSigned(r.diffPct)}</strong>` },
+      { label: `Crédito transferido a clientes B2B${b2bLabel}`, a: b2bA, b: b2bB, cls: 'row-b2b' },
+    ];
+
+    tbody.innerHTML = '';
+    rows.forEach((row) => {
+      const tr = document.createElement('tr');
+      if (row.cls) tr.className = row.cls;
+      tr.innerHTML = `
+        <td>${row.label}</td>
+        <td class="num-col">${row.a}</td>
+        <td class="num-col">${row.b}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  }
+
   function renderizar(data) {
     const rel = data.relatorio;
-    const d = rel.dadosInformados || {};
+    const d = rel.declaredData || rel.dadosInformados || {};
+    const op = rel.officialParams || {};
+    const r = rel.results || rel.resultados;
+
     document.getElementById('meta-relatorio').textContent =
-      `${data.nomeEmpresa ? data.nomeEmpresa + ' • ' : ''}Período: ${(d.competencias || []).join(', ')} • Ano de referência: ${rel.anoSimulado} • Parâmetros: ${rel.versaoParametros}`;
+      `${data.nomeEmpresa ? data.nomeEmpresa + ' • ' : ''}Período: ${(d.competencias || []).join(', ') || '—'} • ${rel.referenciaNormativa || ('Ano ' + (rel.anoSimulado || '—'))} • Versão: ${rel.versaoParametros || '—'}`;
+
+    const badgeRef = document.getElementById('badge-ref-normativa');
+    if (badgeRef && rel.referenciaNormativa) badgeRef.textContent = rel.referenciaNormativa;
 
     const banner = document.getElementById('verdict-banner');
     const badge = document.getElementById('verdict-badge');
@@ -32,41 +139,44 @@
     const desc = document.getElementById('verdict-desc');
     const percEl = document.getElementById('verdict-percent');
 
-    const cls = rel.classificacao || 'inconclusivo';
+    const cls = rel.classificacao || (rel.status === 'economia' ? 'economia' : rel.status === 'aumento' ? 'aumento' : 'inconclusivo');
     banner.className = `verdict-banner ${cls}`;
     badge.className = `badge badge-${cls}`;
 
-    if (rel.situacao !== 'calculado' || !rel.resultados) {
-      badge.textContent = 'Dados insuficientes';
+    renderAlertas(rel.alerts);
+
+    if (rel.situacao !== 'calculado' || !r) {
+      badge.textContent = 'Inconclusivo — Dados insuficientes';
       title.textContent = 'Não foi possível concluir o cálculo';
-      desc.textContent = rel.mensagem || 'Revise os dados informados.';
+      desc.textContent = rel.mensagem || 'Revise os parâmetros obrigatórios ausentes listados abaixo.';
       percEl.textContent = '—';
-      renderLimitacoes(rel.limitacoes);
+      renderLimitacoes(rel.limitacoes, rel.assumptions || rel.hipoteses);
       return;
     }
 
-    const r = rel.resultados;
     if (cls === 'economia') {
       badge.textContent = 'Possível economia';
-      title.textContent = 'IBS e CBS fora do DAS indica redução estimada de custos';
+      title.textContent = 'Simples Híbrido (IBS/CBS fora do DAS) indica redução estimada de custos';
     } else if (cls === 'aumento') {
       badge.textContent = 'Possível aumento de custos';
-      title.textContent = 'IBS e CBS fora do DAS indica aumento estimado da carga tributária';
+      title.textContent = 'Simples Híbrido (IBS/CBS fora do DAS) indica aumento estimado da carga tributária';
     } else {
       badge.textContent = 'Resultado inconclusivo';
       title.textContent = 'Resultado próximo da neutralidade ou dependente de validação';
     }
-    desc.textContent = `Diferença estimada no período: ${brl(r.impactoPeriodo)} (${brl(r.impactoMensalMedio)}/mês).`;
-    percEl.textContent = pct(r.percentual);
+    desc.textContent = `Diferença estimada no período: ${brl(r.diffPeriod)} (${brl(r.monthlyImpact)}/mês • ${brl(r.annualImpact)}/ano projetado).`;
+    percEl.textContent = pctSigned(r.diffPct);
 
-    document.getElementById('res-custo-atual').textContent = brl(r.custoAtual);
-    document.getElementById('res-carga-atual').textContent = `Carga efetiva atual: ${r.cargaAtual != null ? (r.cargaAtual * 100).toFixed(2) + '%' : '—'}`;
-    document.getElementById('res-custo-simulado').textContent = brl(r.custoSimulado);
-    document.getElementById('res-carga-simulada').textContent = `Carga efetiva simulada: ${r.cargaSimulada != null ? (r.cargaSimulada * 100).toFixed(2) + '%' : '—'}`;
-    document.getElementById('res-creditos').textContent = brl(r.creditosUtilizados);
-    document.getElementById('res-saldo-credor').textContent = `Saldo credor final: ${brl(r.saldoCredorFinal)}`;
-    document.getElementById('res-impacto-anual').textContent = brl(r.impactoAnualEstimado);
-    document.getElementById('res-impacto-mensal').textContent = `Impacto mensal médio: ${brl(r.impactoMensalMedio)}`;
+    document.getElementById('res-custo-atual').textContent = brl(r.dasTotal);
+    document.getElementById('res-carga-atual').textContent = `Carga efetiva atual: ${pctRatio(r.effectiveRateA)}`;
+    document.getElementById('res-custo-simulado').textContent = brl(r.simulatedTotal);
+    document.getElementById('res-carga-simulada').textContent = `Carga efetiva simulada: ${pctRatio(r.effectiveRateB)}`;
+    document.getElementById('res-creditos').textContent = brl(r.creditsUsed);
+    document.getElementById('res-saldo-credor').textContent = `Saldo credor acumulado: ${brl(r.accumulatedCredit)}`;
+    document.getElementById('res-impacto-anual').textContent = brl(r.annualImpact);
+    document.getElementById('res-impacto-mensal').textContent = `Impacto mensal médio: ${brl(r.monthlyImpact)}`;
+
+    renderTabelaComparativa(r, op, d);
 
     const listaFatores = document.getElementById('lista-fatores');
     listaFatores.innerHTML = '';
@@ -77,7 +187,7 @@
       listaFatores.appendChild(div);
     });
 
-    renderLimitacoes(rel.limitacoes);
+    renderLimitacoes(rel.limitacoes, rel.assumptions || rel.hipoteses);
 
     const tbody = document.getElementById('tbody-resultado-mensal');
     tbody.innerHTML = '';
@@ -86,11 +196,11 @@
       tr.innerHTML = `
         <td>${m.competencia}</td>
         <td class="num-col">${brl(m.receita)}</td>
-        <td class="num-col">${brl(m.custoAtual)}</td>
-        <td class="num-col">${brl(m.dasSimulado)}</td>
-        <td class="num-col">${brl(m.debitoIbsCbs)}</td>
+        <td class="num-col">${brl(m.dasTotal)}</td>
+        <td class="num-col">${brl(m.dasResidual)}</td>
+        <td class="num-col">${brl(m.grossIvaTotal)}</td>
         <td class="num-col">${brl(m.creditoUtilizado)}</td>
-        <td class="num-col">${brl(m.custoSimulado)}</td>
+        <td class="num-col">${brl(m.simulatedTotal)}</td>
         <td class="num-col"><strong>${brl(m.diferenca)}</strong></td>
       `;
       tbody.appendChild(tr);
@@ -100,11 +210,11 @@
       new window.Chart(document.getElementById('chart-cenarios'), {
         type: 'bar',
         data: {
-          labels: ['Cenário A (DAS Atual)', 'Cenário B (Fora do DAS)'],
+          labels: ['Cenário A (DAS Atual)', 'Cenário B (Simples Híbrido)'],
           datasets: [{
             label: 'Custo Tributário (R$)',
-            data: [r.custoAtual, r.custoSimulado],
-            backgroundColor: ['#450a0a', cls === 'economia' ? '#059669' : '#dc2626'],
+            data: [r.dasTotal, r.simulatedTotal],
+            backgroundColor: ['#0f2544', cls === 'economia' ? '#059669' : cls === 'aumento' ? '#dc2626' : '#d97706'],
             borderRadius: 8,
           }],
         },
@@ -116,8 +226,8 @@
         data: {
           labels: r.meses.map((m) => m.competencia),
           datasets: [
-            { label: 'DAS Atual (R$)', data: r.meses.map((m) => m.custoAtual), borderColor: '#450a0a', tension: 0.2 },
-            { label: 'Simulado Fora do DAS (R$)', data: r.meses.map((m) => m.custoSimulado), borderColor: '#dc2626', tension: 0.2 },
+            { label: 'DAS Atual (R$)', data: r.meses.map((m) => m.dasTotal), borderColor: '#0f2544', tension: 0.2 },
+            { label: 'Simulado Fora do DAS (R$)', data: r.meses.map((m) => m.simulatedTotal), borderColor: '#1e3a5f', tension: 0.2 },
           ],
         },
         options: { responsive: true, plugins: { legend: { position: 'bottom' } } },
@@ -125,31 +235,53 @@
     }
   }
 
-  function renderLimitacoes(limitacoes) {
+  function renderLimitacoes(limitacoes, hipoteses) {
     const ul = document.getElementById('lista-limitacoes');
-    if (!ul || !limitacoes || !limitacoes.length) return;
+    if (!ul) return;
     ul.innerHTML = '';
-    limitacoes.forEach((l) => {
+    const itens = [];
+    (limitacoes || []).forEach((l) => itens.push({ tipo: 'Ressalva', texto: l }));
+    (hipoteses || []).forEach((h) => itens.push({ tipo: h.titulo || h.id || 'Hipótese', texto: h.texto }));
+    if (!itens.length) {
       const li = document.createElement('li');
-      li.textContent = l;
+      li.textContent = 'Nenhuma ressalva adicional registrada para esta simulação.';
+      ul.appendChild(li);
+      return;
+    }
+    itens.forEach((it) => {
+      const li = document.createElement('li');
+      li.style.marginBottom = '6px';
+      const strong = document.createElement('strong');
+      strong.textContent = `${it.tipo}: `;
+      li.appendChild(strong);
+      li.appendChild(document.createTextNode(it.texto));
       ul.appendChild(li);
     });
   }
 
   function baixarPdf() {
-    if (!id || !token) return alert('Execute uma simulação primeiro.');
-    window.location.href = `/api/simulacoes/${encodeURIComponent(id)}/pdf?token=${encodeURIComponent(token)}`;
+    if (id && token && !modoLocal) {
+      window.location.href = `${apiBase}/api/simulacoes/${encodeURIComponent(id)}/pdf?token=${encodeURIComponent(token)}`;
+      return;
+    }
+    window.print();
   }
 
   async function enviarEmail() {
-    if (!id || !token) return alert('Execute uma simulação primeiro.');
-    const res = await fetch(`/api/simulacoes/${encodeURIComponent(id)}/email`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ token }),
-    });
-    const data = await res.json();
-    alert(res.ok ? data.mensagem : (data.erro || 'Não foi possível enviar o e-mail.'));
+    if (!id || !token || modoLocal) {
+      return alert('O servidor de envio de e-mail está offline no momento. Utilize o botão "Baixar relatório em PDF" para salvar/imprimir o relatório localmente.');
+    }
+    try {
+      const res = await fetch(`${apiBase}/api/simulacoes/${encodeURIComponent(id)}/email`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      const data = await lerJsonSeguro(res, 'Não foi possível enviar o e-mail.');
+      alert(data.mensagem);
+    } catch (e) {
+      alert(e.message);
+    }
   }
 
   document.addEventListener('DOMContentLoaded', () => {

@@ -1,9 +1,9 @@
 'use strict';
 /**
- * Parser em memória para arquivos XML (NF-e / NFC-e / NFS-e) e pacotes ZIP.
- * - Descompacta ZIP em memória com limites de segurança.
- * - Identifica chave de acesso para eliminar duplicidades.
- * - Classifica aquisições por mês e regime do fornecedor (CRT Simples vs Regular).
+ * Parser em memória para arquivos XML (NF-e / NFC-e) e pacotes ZIP.
+ * - Descompacta ZIP em memória com limites de segurança (sem gravar em disco).
+ * - Identifica chave de acesso (Id de <infNFe>) para eliminar duplicidades.
+ * - Extrai separadamente <vNF>, <vIBS> e <vCBS> (incluindo estrutura NT 2025.002).
  */
 const AdmZip = require('adm-zip');
 const { XMLParser } = require('fast-xml-parser');
@@ -21,6 +21,47 @@ function num(v) {
   return Number.isFinite(n) ? n : 0;
 }
 
+function round2(v) {
+  return Math.round((v + Number.EPSILON) * 100) / 100;
+}
+
+/**
+ * Extrai vIBS e vCBS do bloco IBSCBSTot (direto ou aninhado em gIBS/gCBS)
+ * ou, na ausência do totalizador, soma a partir dos itens (<det>).
+ */
+function extrairIbsCbs(inf) {
+  const ibsCbsTot = (inf.total && inf.total.IBSCBSTot) || null;
+  let vIBS = 0;
+  let vCBS = 0;
+
+  if (ibsCbsTot) {
+    vIBS = num(
+      ibsCbsTot.vIBS
+      ?? (ibsCbsTot.gIBS && ibsCbsTot.gIBS.vIBS)
+      ?? (ibsCbsTot.gIBSUF && ibsCbsTot.gIBSUF.vIBSUF)
+    );
+    if (vIBS === 0 && ibsCbsTot.gIBS) {
+      const uf = num(ibsCbsTot.gIBS.gIBSUF && ibsCbsTot.gIBS.gIBSUF.vIBSUF);
+      const mun = num(ibsCbsTot.gIBS.gIBSMun && ibsCbsTot.gIBS.gIBSMun.vIBSMun);
+      vIBS = uf + mun;
+    }
+    vCBS = num(ibsCbsTot.vCBS ?? (ibsCbsTot.gCBS && ibsCbsTot.gCBS.vCBS));
+  }
+
+  if (vIBS === 0 && vCBS === 0 && inf.det) {
+    const itens = Array.isArray(inf.det) ? inf.det : [inf.det];
+    for (const det of itens) {
+      const ibscbs = det && det.imposto && det.imposto.IBSCBS;
+      if (!ibscbs) continue;
+      const g = ibscbs.gIBSCBS || ibscbs;
+      vIBS += num(g.vIBS ?? (g.gIBSUF && g.gIBSUF.vIBSUF)) + num(g.gIBSMun && g.gIBSMun.vIBSMun);
+      vCBS += num(g.vCBS ?? (g.gCBS && g.gCBS.vCBS));
+    }
+  }
+
+  return { vIBS: round2(vIBS), vCBS: round2(vCBS) };
+}
+
 function extrairDeXml(xmlTexto, nomeArquivo) {
   try {
     const obj = parser.parse(xmlTexto);
@@ -30,16 +71,17 @@ function extrairDeXml(xmlTexto, nomeArquivo) {
       const ide = inf.ide || {};
       const emit = inf.emit || {};
       const total = (inf.total && inf.total.ICMSTot) || {};
-      const ibsCbsTot = (inf.total && inf.total.IBSCBSTot) || {};
 
       const dhEmi = String(ide.dhEmi || ide.dEmi || '');
       const mData = dhEmi.match(/^(\d{4})-(\d{2})/);
       const competencia = mData ? `${mData[1]}-${mData[2]}` : null;
-      const chave = (inf['@_Id'] || '').replace(/^NFe/i, '') || `${emit.CNPJ || ''}-${ide.nNF || ''}-${ide.serie || ''}`;
+      const chave = String(inf['@_Id'] || '').replace(/^NFe/i, '').trim()
+        || `${emit.CNPJ || ''}-${ide.nNF || ''}-${ide.serie || ''}`;
       const crt = String(emit.CRT || '');
       const fornecedorSimples = crt === '1' || crt === '4';
-      const valorTotal = num(total.vNF || total.vProd);
-      const ibsCbsDestacado = num(ibsCbsTot.vIBS) + num(ibsCbsTot.vCBS);
+      const vNF = round2(num(total.vNF || total.vProd));
+      const { vIBS, vCBS } = extrairIbsCbs(inf);
+      const ibsCbsDestacado = round2(vIBS + vCBS);
 
       return {
         ok: true,
@@ -47,7 +89,10 @@ function extrairDeXml(xmlTexto, nomeArquivo) {
         chave,
         competencia,
         fornecedorSimples,
-        valorTotal,
+        vNF,
+        vIBS,
+        vCBS,
+        valorTotal: vNF,
         ibsCbsDestacado,
       };
     }
@@ -80,16 +125,27 @@ function processarArquivosXml(arquivos) {
 
     const comp = res.competencia || 'sem-data';
     if (!porMes.has(comp)) {
-      porMes.set(comp, { competencia: comp, regular: 0, simples: 0, ibsCbsDestacado: 0, quantidadeNotas: 0 });
+      porMes.set(comp, {
+        competencia: comp,
+        eligibleEntries: 0,
+        creditIbs: 0,
+        creditCbs: 0,
+        ibsCbsDestacado: 0,
+        regular: 0,
+        simples: 0,
+        quantidadeNotas: 0,
+      });
     }
     const bucket = porMes.get(comp);
     bucket.quantidadeNotas++;
-    if (res.ibsCbsDestacado > 0) {
-      bucket.ibsCbsDestacado += res.ibsCbsDestacado;
-    } else if (res.fornecedorSimples) {
-      bucket.simples += res.valorTotal;
+    bucket.eligibleEntries += res.vNF;
+    bucket.creditIbs += res.vIBS;
+    bucket.creditCbs += res.vCBS;
+    bucket.ibsCbsDestacado += res.ibsCbsDestacado;
+    if (res.fornecedorSimples) {
+      bucket.simples += res.vNF;
     } else {
-      bucket.regular += res.valorTotal;
+      bucket.regular += res.vNF;
     }
   }
 
@@ -131,9 +187,12 @@ function processarArquivosXml(arquivos) {
   const meses = [...porMes.values()]
     .map((m) => ({
       competencia: m.competencia,
-      regular: Math.round(m.regular * 100) / 100,
-      simples: Math.round(m.simples * 100) / 100,
-      ibsCbsDestacado: Math.round(m.ibsCbsDestacado * 100) / 100,
+      eligibleEntries: round2(m.eligibleEntries),
+      creditIbs: round2(m.creditIbs),
+      creditCbs: round2(m.creditCbs),
+      ibsCbsDestacado: round2(m.ibsCbsDestacado),
+      regular: round2(m.regular),
+      simples: round2(m.simples),
       quantidadeNotas: m.quantidadeNotas,
     }))
     .sort((a, b) => a.competencia.localeCompare(b.competencia));

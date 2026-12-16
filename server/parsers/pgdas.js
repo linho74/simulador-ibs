@@ -114,7 +114,15 @@ function interpretar(linhas) {
       }
     }
   }
-  if (!out.das) avisos.push('Valores do DAS por tributo não identificados — preencha manualmente.');
+  if (!out.das) {
+    // Fallback para "Valor Total do Débito Declarado" quando a tabela por tributo não é localizada
+    const linhaTotalDecl = linhas.find((l) => /Valor\s+Total\s+do\s+D[eé]bito\s+Declarado|Total\s+do\s+D[eé]bito\s+Declarado|Total\s+Geral\s+do\s+DAS/i.test(l));
+    if (linhaTotalDecl) {
+      const vals = (linhaTotalDecl.match(MONEY_RE) || []).map(parseMoney);
+      if (vals.length) out.totalDas = vals[vals.length - 1];
+    }
+    avisos.push('Valores do DAS por tributo não identificados — preencha manualmente.');
+  }
 
   let confianca = 'baixa';
   if (out.das && out.competencia && out.receita != null) {
@@ -125,7 +133,15 @@ function interpretar(linhas) {
     } else confianca = out.totalDas != null ? 'alta' : 'media';
   } else if (out.das || out.receita != null) confianca = 'media';
 
-  return { ...out, confianca, avisos };
+  let dasTotal = out.totalDas;
+  let dasConsumptionPortion = null;
+  if (out.das) {
+    const soma = Object.values(out.das).reduce((a, b) => a + b, 0);
+    if (dasTotal == null) dasTotal = Math.round(soma * 100) / 100;
+    dasConsumptionPortion = Math.round((out.das.pis + out.das.cofins + out.das.icms + out.das.iss) * 100) / 100;
+  }
+
+  return { ...out, dasTotal, dasConsumptionPortion, confianca, avisos };
 }
 
 async function extrairPgdas(buffer) {

@@ -16,6 +16,23 @@ const { gerarPdfRelatorio } = require('./services/pdfRelatorio');
 const app = express();
 app.use(express.json({ limit: '5mb' }));
 
+// CORS para desenvolvimento local (Live Server em localhost / 127.0.0.1 / file://)
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const isLocalOrigin = !origin
+    || origin === 'null'
+    || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
+  if (isLocalOrigin) {
+    res.setHeader('Access-Control-Allow-Origin', origin && origin !== 'null' ? origin : '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  if (req.method === 'OPTIONS') {
+    return res.sendStatus(204);
+  }
+  next();
+});
+
 // Upload estritamente em memória (LGPD: nenhum arquivo fiscal gravado em disco)
 const uploadPdf = multer({
   storage: multer.memoryStorage(),
@@ -27,8 +44,9 @@ const uploadXml = multer({
   limits: { files: config.limites.xmlArquivosPorEnvio, fileSize: config.limites.tamanhoUploadMb * 1024 * 1024 },
 });
 
-// Arquivos estáticos e Chart.js local
+// Arquivos estáticos, Chart.js e pdfjs-dist locais
 app.use('/vendor/chart.umd.min.js', express.static(path.join(config.ROOT, 'node_modules/chart.js/dist/chart.umd.min.js')));
+app.use('/vendor/pdfjs', express.static(path.join(config.ROOT, 'node_modules/pdfjs-dist/build')));
 app.use(express.static(path.join(config.ROOT, 'public')));
 
 // Limpeza automática de simulações temporárias expiradas
@@ -52,8 +70,8 @@ app.get('/api/estatisticas', (req, res) => {
 });
 
 app.post('/api/parse/pgdas', uploadPdf.array('arquivos', config.limites.pdfPorEnvio), async (req, res) => {
+  const files = req.files || [];
   try {
-    const files = req.files || [];
     if (!files.length) return res.status(400).json({ erro: 'Nenhum arquivo PDF enviado.' });
     const resultados = [];
     for (const f of files) {
@@ -63,41 +81,63 @@ app.post('/api/parse/pgdas', uploadPdf.array('arquivos', config.limites.pdfPorEn
     res.json({ itens: resultados });
   } catch (e) {
     res.status(500).json({ erro: 'Falha ao processar PDFs: ' + e.message });
+  } finally {
+    // LGPD: descarte imediato dos buffers da memória após o processamento
+    files.forEach((f) => { f.buffer = null; });
+    req.files = null;
   }
 });
 
 app.post('/api/parse/xml', uploadXml.array('arquivos', config.limites.xmlArquivosPorEnvio), (req, res) => {
+  const files = req.files || [];
   try {
-    const files = req.files || [];
     if (!files.length) return res.status(400).json({ erro: 'Nenhum arquivo XML ou ZIP enviado.' });
     res.json(processarArquivosXml(files));
   } catch (e) {
     res.status(500).json({ erro: 'Falha ao processar XMLs: ' + e.message });
+  } finally {
+    // LGPD: descarte imediato dos buffers da memória após o processamento
+    files.forEach((f) => { f.buffer = null; });
+    req.files = null;
   }
 });
 
-app.post('/api/simular', (req, res) => {
+function handleSimulacao(req, res) {
   try {
     const body = req.body || {};
-    const params = parametros.ativos();
-    const relatorio = simular(body, params);
-
-    const salvoTemp = storage.salvarSimulacaoTemp({
-      resultado: relatorio,
-      email: body.empresa && body.empresa.email,
-      nomeEmpresa: body.empresa && body.empresa.nome,
-    });
-
-    let estatisticaRegistrada = false;
-    if (body.consentimentoEstatistica && relatorio.situacao === 'calculado') {
-      const rEst = estatisticas.registrarEstatistica(body, relatorio, params);
-      estatisticaRegistrada = rEst.salvo;
+    let params = null;
+    try {
+      params = parametros.ativos();
+    } catch (dbErr) {
+      console.error('[API /api/simulations] Falha ao ler parâmetros do banco:', dbErr.message);
     }
 
+    const relatorio = simular(body, params);
+
+    let salvoTemp = { id: null, token: null, expiraEm: null };
+    let estatisticaRegistrada = false;
     let leadRegistrado = false;
-    if (body.consentimentoComercial && body.empresa && body.empresa.email) {
-      storage.registrarLead({ email: body.empresa.email, segmento: body.empresa.segmento });
-      leadRegistrado = true;
+    let dbWarning = null;
+
+    try {
+      salvoTemp = storage.salvarSimulacaoTemp({
+        resultado: relatorio,
+        email: body.empresa && body.empresa.email,
+        nomeEmpresa: body.empresa && body.empresa.nome,
+      });
+
+      if (body.consentimentoEstatistica && relatorio.situacao === 'calculado' && relatorio.status !== 'inconclusive' && params) {
+        const rEst = estatisticas.registrarEstatistica(body, relatorio, params);
+        estatisticaRegistrada = rEst.salvo;
+      }
+
+      if (body.consentimentoComercial && body.empresa && body.empresa.email) {
+        storage.registrarLead({ email: body.empresa.email, segmento: body.empresa.segmento });
+        leadRegistrado = true;
+      }
+    } catch (dbErr) {
+      console.error('[API /api/simulations] Erro de persistência no banco:', dbErr.message);
+      dbWarning = 'Simulação calculada, mas o armazenamento no banco de dados está temporariamente indisponível.';
     }
 
     res.json({
@@ -106,12 +146,19 @@ app.post('/api/simular', (req, res) => {
       expiraEm: salvoTemp.expiraEm,
       estatisticaRegistrada,
       leadRegistrado,
+      dbWarning,
       relatorio,
     });
   } catch (e) {
-    res.status(500).json({ erro: 'Erro ao executar a simulação: ' + e.message });
+    res.status(500).json({
+      erro: 'Erro ao executar a simulação: ' + e.message,
+      error: 'Erro ao executar a simulação: ' + e.message,
+    });
   }
-});
+}
+
+app.post('/api/simular', handleSimulacao);
+app.post('/api/simulations', handleSimulacao);
 
 app.get('/api/simulacoes/:id', (req, res) => {
   const reg = storage.obterSimulacaoTemp(req.params.id, req.query.token);
@@ -171,6 +218,29 @@ app.post('/api/simulacoes/:id/email', async (req, res) => {
 app.post('/api/leads/revogar', (req, res) => {
   const ok = storage.revogarLead(req.body && req.body.token);
   res.json({ ok });
+});
+
+// 404 em JSON para qualquer rota /api/* inexistente (nunca HTML)
+app.use('/api', (_req, res) => {
+  res.status(404).json({
+    erro: 'Endpoint da API não encontrado.',
+    error: 'Endpoint da API não encontrado.',
+  });
+});
+
+// Handler global de exceções (Multer, JSON malformado, erros internos) retornando sempre JSON
+app.use((err, req, res, _next) => {
+  const status = err && err.status ? err.status : (err instanceof multer.MulterError ? 400 : 500);
+  let mensagem = (err && err.message) || 'Erro interno ao processar a requisição.';
+  if (err instanceof multer.MulterError) {
+    if (err.code === 'LIMIT_FILE_SIZE') mensagem = 'Um dos arquivos excede o tamanho máximo permitido.';
+    else if (err.code === 'LIMIT_FILE_COUNT') mensagem = 'Quantidade de arquivos acima do limite permitido por envio.';
+    else mensagem = `Erro no upload de arquivos: ${err.message}`;
+  }
+  if (req.path && req.path.startsWith('/api')) {
+    return res.status(status).json({ erro: mensagem, error: mensagem });
+  }
+  res.status(status).json({ erro: mensagem, error: mensagem });
 });
 
 if (require.main === module) {

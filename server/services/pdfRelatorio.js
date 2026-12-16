@@ -6,6 +6,7 @@ const PDFDocument = require('pdfkit');
 
 const brl = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 const pct = (v) => (v == null ? '—' : `${(v * 100).toFixed(2)}%`);
+const pctNum = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}%`);
 
 function gerarPdfRelatorio(relatorio, nomeEmpresa) {
   return new Promise((resolve, reject) => {
@@ -15,15 +16,16 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
     doc.on('end', () => resolve(Buffer.concat(chunks)));
     doc.on('error', reject);
 
-    const r = relatorio.resultados;
-    const d = relatorio.dadosInformados || {};
+    const r = relatorio.results || relatorio.resultados;
+    const d = relatorio.declaredData || relatorio.dadosInformados || {};
+    const op = relatorio.officialParams || {};
 
     // Cabeçalho
-    doc.rect(0, 0, doc.page.width, 86).fill('#450a0a');
-    doc.fillColor('#ffffff').fontSize(18).font('Helvetica-Bold')
-      .text('Relatório de Simulação — IBS e CBS fora do DAS', 48, 26);
-    doc.fontSize(10).font('Helvetica')
-      .text(`Simples Nacional • Ano de referência: ${relatorio.anoSimulado} • Parâmetros: ${relatorio.versaoParametros}`, 48, 52);
+    doc.rect(0, 0, doc.page.width, 86).fill('#0f2544');
+    doc.fillColor('#ffffff').fontSize(17).font('Helvetica-Bold')
+      .text('Relatório de Simulação — IBS e CBS fora do DAS', 48, 24);
+    doc.fontSize(9.5).font('Helvetica')
+      .text(`Simples Nacional • ${relatorio.referenciaNormativa || ('Ano ' + (relatorio.anoSimulado || '—'))} • Versão: ${relatorio.versaoParametros || '—'}`, 48, 50);
 
     doc.moveDown(3);
     doc.fillColor('#1e293b');
@@ -31,12 +33,12 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
     if (nomeEmpresa) {
       doc.fontSize(12).font('Helvetica-Bold').text(`Empresa: ${nomeEmpresa}`);
     }
-    doc.fontSize(10).font('Helvetica')
-      .text(`Segmento: ${d.segmento || '—'} | CNAE: ${d.cnae || '—'} | Localidade: ${d.municipio || '—'}/${d.uf || '—'}`)
+    doc.fontSize(9.5).font('Helvetica')
+      .text(`Segmento: ${d.segmento || '—'} | CNAE: ${d.cnae || '—'} | Localidade: ${d.municipio || '—'}/${d.uf || '—'}${d.b2bSalesPct != null ? ` | Vendas B2B: ${d.b2bSalesPct}%` : ''}`)
       .text(`Período analisado: ${(d.competencias || []).join(', ') || '—'} (${d.quantidadeMeses || 0} mês(es))`)
       .text(`Gerado em: ${new Date(relatorio.geradoEm).toLocaleString('pt-BR')}`);
 
-    doc.moveDown(1.2);
+    doc.moveDown(1);
 
     if (relatorio.situacao !== 'calculado' || !r) {
       doc.fontSize(13).font('Helvetica-Bold').fillColor('#b45309').text('Resultado inconclusivo / dados insuficientes');
@@ -51,27 +53,62 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
       : relatorio.classificacao === 'aumento' ? '#b91c1c' : '#b45309';
     const rotulo = relatorio.classificacao === 'economia' ? 'Possível economia tributária'
       : relatorio.classificacao === 'aumento' ? 'Possível aumento de custos tributários'
-      : 'Resultado inconclusivo / dependente de validação';
+      : 'Resultado inconclusivo / neutro';
 
-    doc.fontSize(14).font('Helvetica-Bold').fillColor(corVeredito)
-      .text(`${rotulo}: ${r.percentual >= 0 ? '+' : ''}${pct(r.percentual)}`);
+    doc.fontSize(13.5).font('Helvetica-Bold').fillColor(corVeredito)
+      .text(`${rotulo}: ${pctNum(r.diffPct)}`);
+    doc.moveDown(0.7);
+
+    // Parâmetros Validados
+    doc.fillColor('#0f172a').fontSize(10.5).font('Helvetica-Bold').text('Parâmetros Tributários Validados');
+    doc.moveDown(0.25).fontSize(9.2).font('Helvetica').fillColor('#334155')
+      .text(`IBS efetivo: ${op.aliqIbsPct != null ? op.aliqIbsPct.toFixed(2) + '%' : '—'} | CBS efetiva: ${op.aliqCbsPct != null ? op.aliqCbsPct.toFixed(2) + '%' : '—'} | Crédito médio sobre aquisições elegíveis: ${op.creditRatePct != null ? op.creditRatePct.toFixed(2) + '%' : 'não informado'}`);
     doc.moveDown(0.8);
 
-    // Resumo numérico
-    doc.fillColor('#0f172a').fontSize(11).font('Helvetica-Bold').text('Resumo Comparativo');
-    doc.moveDown(0.4).fontSize(10).font('Helvetica').fillColor('#334155');
-    doc.text(`• Custo tributário atual (DAS no período): ${brl(r.custoAtual)} (carga efetiva: ${pct(r.cargaAtual)})`);
-    doc.text(`• Custo tributário simulado (fora do DAS): ${brl(r.custoSimulado)} (carga efetiva: ${pct(r.cargaSimulada)})`);
-    doc.text(`• Créditos estimados aproveitados (IBS/CBS): ${brl(r.creditosUtilizados)}`);
-    doc.text(`• Impacto financeiro mensal médio: ${brl(r.impactoMensalMedio)}`);
-    doc.text(`• Impacto financeiro anual estimado: ${brl(r.impactoAnualEstimado)}`);
-    if (r.saldoCredorFinal > 0) {
-      doc.text(`• Saldo credor final acumulado (não deduzido do custo): ${brl(r.saldoCredorFinal)}`);
-    }
+    // Quadro Comparativo Lado a Lado (Cenário A vs Cenário B)
+    doc.fillColor('#0f172a').fontSize(11).font('Helvetica-Bold').text('Quadro Comparativo — Cenário A (DAS Atual) vs. Cenário B (Simples Híbrido)');
+    doc.moveDown(0.35);
 
-    doc.moveDown(1);
+    const b2bA = r.b2bCreditTransferScenarioA != null ? brl(r.b2bCreditTransferScenarioA) : 'Não informada';
+    const linhas = [
+      ['Receita Bruta no período', brl(r.revenueTotal), brl(r.revenueTotal)],
+      ['DAS (Atual vs. Residual)', brl(r.dasTotal), brl(r.dasResidual)],
+      ['Débito Bruto IBS + CBS', 'R$ 0,00', `${brl(r.grossIvaTotal)} (IBS ${brl(r.grossIbs)} + CBS ${brl(r.grossCbs)})`],
+      ['Créditos Aproveitados nas Entradas', 'R$ 0,00', `${brl(r.creditsUsed)}${r.accumulatedCredit > 0 ? ` (saldo credor: ${brl(r.accumulatedCredit)})` : ''}`],
+      ['IBS/CBS Líquido fora do DAS', 'R$ 0,00', brl(r.netIvaOutside)],
+      ['TOTAL TRIBUTÁRIO NO PERÍODO', brl(r.dasTotal), brl(r.simulatedTotal)],
+      ['Carga Efetiva sobre Receita', pct(r.effectiveRateA), pct(r.effectiveRateB)],
+      ['Crédito transferido a clientes B2B', b2bA, `${brl(r.b2bCreditTransferScenarioB)} (Δ ${brl(r.b2bCreditTransferDelta)})`],
+    ];
+
+    const xLabel = 48;
+    const xA = 250;
+    const xB = 365;
+    let y = doc.y;
+
+    doc.fontSize(8.8).font('Helvetica-Bold').fillColor('#0f2544');
+    doc.text('Indicador', xLabel, y, { width: 195 });
+    doc.text('Cenário A (DAS)', xA, y, { width: 110 });
+    doc.text('Cenário B (Híbrido)', xB, y, { width: 185 });
+    y += 16;
+    doc.moveTo(xLabel, y - 3).lineTo(548, y - 3).strokeColor('#cbd5e1').stroke();
+
+    linhas.forEach(([label, valA, valB]) => {
+      const isTotal = label.startsWith('TOTAL');
+      doc.font(isTotal ? 'Helvetica-Bold' : 'Helvetica').fontSize(8.8).fillColor(isTotal ? '#0f172a' : '#334155');
+      doc.text(label, xLabel, y, { width: 195 });
+      doc.text(valA, xA, y, { width: 110 });
+      doc.text(valB, xB, y, { width: 185 });
+      y = Math.max(doc.y, y + 15) + 2;
+    });
+
+    doc.y = y + 6;
+    doc.fontSize(9.5).font('Helvetica-Bold').fillColor('#0f172a')
+      .text(`Impacto no período: ${brl(r.diffPeriod)} (${pctNum(r.diffPct)}) | Mensal médio: ${brl(r.monthlyImpact)} | Anual projetado: ${brl(r.annualImpact)}`);
+
+    doc.moveDown(0.9);
     doc.fillColor('#0f172a').fontSize(11).font('Helvetica-Bold').text('Principais Fatores');
-    doc.moveDown(0.3).fontSize(9.5).font('Helvetica').fillColor('#334155');
+    doc.moveDown(0.25).fontSize(9).font('Helvetica').fillColor('#334155');
     (relatorio.fatores || []).forEach((f) => {
       doc.font('Helvetica-Bold').text(`• ${f.titulo}: `, { continued: true });
       doc.font('Helvetica').text(f.texto);
@@ -79,15 +116,15 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
     });
 
     if (relatorio.limitacoes && relatorio.limitacoes.length) {
-      doc.moveDown(0.8);
-      doc.fillColor('#0f172a').fontSize(11).font('Helvetica-Bold').text('Limitações e Ressalvas');
-      doc.moveDown(0.3).fontSize(9).font('Helvetica').fillColor('#475569');
+      doc.moveDown(0.7);
+      doc.fillColor('#b45309').fontSize(11).font('Helvetica-Bold').text('Ressalvas e Alertas Automáticos');
+      doc.moveDown(0.25).fontSize(8.8).font('Helvetica').fillColor('#475569');
       relatorio.limitacoes.forEach((l) => doc.text(`• ${l}`));
     }
 
-    doc.moveDown(1);
-    doc.fontSize(8.5).fillColor('#64748b')
-      .text('Aviso: Esta simulação constitui estimativa baseada nos dados informados, nos parâmetros tributários cadastrados e nas hipóteses metodológicas da plataforma. Recomenda-se validação contábil e tributária antes de qualquer decisão fiscal.');
+    doc.moveDown(0.9);
+    doc.fontSize(8.2).fillColor('#64748b')
+      .text('Aviso: Esta simulação constitui estimativa baseada nos dados declarados, nos parâmetros tributários validados e nas hipóteses metodológicas da plataforma (EC 132/2023 e LC 214/2025). Recomenda-se validação contábil e tributária antes de qualquer decisão fiscal.');
 
     doc.end();
   });

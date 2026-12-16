@@ -102,6 +102,7 @@ function publicos() {
   return {
     versao: p.versao,
     anosDisponiveis: Object.keys(p.transicao.anos),
+    transicaoAnos: p.transicao.anos,
     reducoes: p.reducoes_aliquota.opcoes,
     reducoesFonte: p.reducoes_aliquota.fonte,
     aliquotas: {
