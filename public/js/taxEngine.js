@@ -238,12 +238,24 @@ function montarHipoteses({ dasConsumptionPortionInformed, creditMethodUsed, b2bS
     },
     {
       id: 'H4',
-      titulo: 'Tratamento de saldo credor acumulado',
-      texto: 'Caso os créditos de IBS/CBS superem o débito bruto do período, o IBS/CBS líquido a recolher é limitado a R$ 0,00 (sem imposto negativo) e o excedente é registrado separadamente como saldo credor acumulado, passível de compensação ou ressarcimento nos termos da LC 214/2025.',
+      titulo: 'Vedação de compensação cruzada e saldo credor (arts. 53 e 54 da LC 214/2025)',
+      texto: 'A apuração é segregada entre IBS (Estados/Municípios) e CBS (União): créditos de IBS abatem exclusivamente débitos de IBS e créditos de CBS abatem exclusivamente débitos de CBS, sendo vedada a compensação cruzada (art. 53). Eventual saldo credor de cada tributo não gera imposto negativo e fica disponível para compensação ou ressarcimento.',
       status: 'oficial',
     },
     {
       id: 'H5',
+      titulo: 'Condição de extinção do débito anterior (art. 47 da LC 214/2025)',
+      texto: 'Pela não cumulatividade financeira da LC 214/2025 (art. 47), o aproveitamento efetivo dos créditos de IBS e CBS pressupõe a extinção do débito na operação anterior (pagamento, split payment ou compensação), e não apenas a emissão formal do documento fiscal.',
+      status: 'oficial',
+    },
+    {
+      id: 'H6',
+      titulo: 'Vedações e limites de creditamento (arts. 12, 41 §1º e 57 da LC 214/2025)',
+      texto: 'Bens e serviços de uso e consumo pessoal não geram crédito (art. 57). Aquisições de fornecedores no Simples Tradicional geram crédito limitado ao IBS/CBS efetivamente recolhido no DAS (art. 41, §1º). Em notas de transição com tributos atuais "por dentro", o crédito estimado sobre vNF bruto é uma aproximação sujeita à base "por fora" (art. 12, §2º) e a eventuais reduções de alíquota (30%/60%/zero).',
+      status: 'hipotese',
+    },
+    {
+      id: 'H7',
       titulo: 'Transferência de crédito a clientes PJ (Competitividade B2B)',
       texto: b2bSalesPct != null
         ? `A transferência estimada de crédito aos clientes PJ considera o percentual informado de ${b2bSalesPct}% de vendas B2B, comparando a parcela de consumo no DAS (Cenário A) com o débito integral de IBS/CBS destacado no regime regular (Cenário B).`
@@ -251,7 +263,7 @@ function montarHipoteses({ dasConsumptionPortionInformed, creditMethodUsed, b2bS
       status: 'hipotese',
     },
     {
-      id: 'H6',
+      id: 'H8',
       titulo: 'Escopo da simulação',
       texto: 'Imposto Seletivo, regimes específicos (combustíveis, financeiros, imobiliário etc.) e substituição tributária não são simulados. Recomenda-se validação contábil antes de qualquer decisão fiscal.',
       status: 'hipotese',
@@ -422,8 +434,18 @@ function simular(entrada, params) {
       }
     }
 
-    const netIvaMes = Math.max(0, grossIvaMes - creditMes);
-    const saldoCredorMes = Math.max(0, creditMes - grossIvaMes);
+    // Encontro de contas estritamente segregado entre IBS e CBS (art. 53 da LC 214/2025 — vedada compensação cruzada)
+    const creditsUsedIbsMes = Math.min(grossIbsMes, creditIbsMes);
+    const netIbsMes = Math.max(0, grossIbsMes - creditIbsMes);
+    const saldoCredorIbsMes = Math.max(0, creditIbsMes - grossIbsMes);
+
+    const creditsUsedCbsMes = Math.min(grossCbsMes, creditCbsMes);
+    const netCbsMes = Math.max(0, grossCbsMes - creditCbsMes);
+    const saldoCredorCbsMes = Math.max(0, creditCbsMes - grossCbsMes);
+
+    const creditsUsedMes = creditsUsedIbsMes + creditsUsedCbsMes;
+    const netIvaMes = netIbsMes + netCbsMes;
+    const saldoCredorMes = saldoCredorIbsMes + saldoCredorCbsMes;
     const simulatedMes = dasResidualMes + netIvaMes;
     const diffMes = simulatedMes - m.dasTotal;
 
@@ -440,6 +462,12 @@ function simular(entrada, params) {
       estimatedCredits: round2(creditMes),
       creditIbs: round2(creditIbsMes),
       creditCbs: round2(creditCbsMes),
+      creditsUsedIbs: round2(creditsUsedIbsMes),
+      creditsUsedCbs: round2(creditsUsedCbsMes),
+      netIbsOutside: round2(netIbsMes),
+      netCbsOutside: round2(netCbsMes),
+      accumulatedCreditIbs: round2(saldoCredorIbsMes),
+      accumulatedCreditCbs: round2(saldoCredorCbsMes),
       creditSource,
       netIvaOutside: round2(netIvaMes),
       accumulatedCredit: round2(saldoCredorMes),
@@ -449,7 +477,7 @@ function simular(entrada, params) {
       custoAtual: round2(m.dasTotal),
       dasSimulado: round2(dasResidualMes),
       debitoIbsCbs: round2(grossIvaMes),
-      creditoUtilizado: round2(Math.min(grossIvaMes, creditMes)),
+      creditoUtilizado: round2(creditsUsedMes),
       ibsCbsAPagar: round2(netIvaMes),
       custoSimulado: round2(simulatedMes),
       _raw: {
@@ -507,11 +535,19 @@ function simular(entrada, params) {
   const grossCbs = rawTot.taxableRevenueTotal * (aliqCbsPct / 100);
   const grossIvaTotal = grossIbs + grossCbs;
 
-  // Passo 3.3 e 3.4 — Créditos e IBS/CBS Líquidos fora do DAS
+  // Passo 3.3 e 3.4 — Créditos e IBS/CBS Líquidos fora do DAS (segregados — art. 53 da LC 214/2025)
   const estimatedCredits = rawTot.estimatedCredits;
-  const creditsUsed = Math.min(grossIvaTotal, estimatedCredits);
-  const netIvaOutside = Math.max(0, grossIvaTotal - estimatedCredits);
-  const accumulatedCredit = Math.max(0, estimatedCredits - grossIvaTotal);
+  const creditsUsedIbs = Math.min(grossIbs, rawTot.estimatedCreditIbs);
+  const netIbsOutside = Math.max(0, grossIbs - rawTot.estimatedCreditIbs);
+  const accumulatedCreditIbs = Math.max(0, rawTot.estimatedCreditIbs - grossIbs);
+
+  const creditsUsedCbs = Math.min(grossCbs, rawTot.estimatedCreditCbs);
+  const netCbsOutside = Math.max(0, grossCbs - rawTot.estimatedCreditCbs);
+  const accumulatedCreditCbs = Math.max(0, rawTot.estimatedCreditCbs - grossCbs);
+
+  const creditsUsed = creditsUsedIbs + creditsUsedCbs;
+  const netIvaOutside = netIbsOutside + netCbsOutside;
+  const accumulatedCredit = accumulatedCreditIbs + accumulatedCreditCbs;
 
   // Passo 3.5 — Custo Tributário Total no Cenário B
   const simulatedTotal = dasResidual + netIvaOutside;
@@ -541,7 +577,10 @@ function simular(entrada, params) {
   }
 
   if (accumulatedCredit > 0.005) {
-    const msg = `Os créditos estimados nas entradas (${brl(estimatedCredits)}) superam o débito bruto de IBS/CBS (${brl(grossIvaTotal)}), gerando saldo credor acumulado de ${brl(accumulatedCredit)}. O IBS/CBS líquido a recolher foi limitado a R$ 0,00 e o saldo credor poderá ser compensado ou ressarcido conforme a LC 214/2025.`;
+    const detalhesSaldo = [];
+    if (accumulatedCreditIbs > 0.005) detalhesSaldo.push(`IBS: ${brl(accumulatedCreditIbs)}`);
+    if (accumulatedCreditCbs > 0.005) detalhesSaldo.push(`CBS: ${brl(accumulatedCreditCbs)}`);
+    const msg = `Há saldo credor acumulado de ${brl(accumulatedCredit)} (${detalhesSaldo.join(' | ')}). Conforme o art. 53 da LC 214/2025, a apuração é segregada (crédito de IBS não compensa débito de CBS e vice-versa), não gera imposto negativo e o excedente poderá ser compensado ou ressarcido.`;
     alerts.push({ code: 'accumulated_credit', severity: 'info', message: msg });
     limitacoes.push(msg);
   }
@@ -601,8 +640,14 @@ function simular(entrada, params) {
     estimatedCreditIbs: round2(rawTot.estimatedCreditIbs),
     estimatedCreditCbs: round2(rawTot.estimatedCreditCbs),
     creditsUsed: round2(creditsUsed),
+    creditsUsedIbs: round2(creditsUsedIbs),
+    creditsUsedCbs: round2(creditsUsedCbs),
+    netIbsOutside: round2(netIbsOutside),
+    netCbsOutside: round2(netCbsOutside),
     netIvaOutside: round2(netIvaOutside),
     accumulatedCredit: round2(accumulatedCredit),
+    accumulatedCreditIbs: round2(accumulatedCreditIbs),
+    accumulatedCreditCbs: round2(accumulatedCreditCbs),
     simulatedTotal: round2(simulatedTotal),
     diffPeriod: round2(diffPeriod),
     diffPct: round2(diffPct),

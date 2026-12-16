@@ -71,12 +71,15 @@ function gerarPdfRelatorio(relatorio, nomeEmpresa) {
     doc.moveDown(0.35);
 
     const b2bA = r.b2bCreditTransferScenarioA != null ? brl(r.b2bCreditTransferScenarioA) : 'Não informada';
+    const saldoDet = r.accumulatedCredit > 0
+      ? ` (saldo credor: IBS ${brl(r.accumulatedCreditIbs || 0)} | CBS ${brl(r.accumulatedCreditCbs || 0)})`
+      : '';
     const linhas = [
       ['Receita Bruta no período', brl(r.revenueTotal), brl(r.revenueTotal)],
       ['DAS (Atual vs. Residual)', brl(r.dasTotal), brl(r.dasResidual)],
       ['Débito Bruto IBS + CBS', 'R$ 0,00', `${brl(r.grossIvaTotal)} (IBS ${brl(r.grossIbs)} + CBS ${brl(r.grossCbs)})`],
-      ['Créditos Aproveitados nas Entradas', 'R$ 0,00', `${brl(r.creditsUsed)}${r.accumulatedCredit > 0 ? ` (saldo credor: ${brl(r.accumulatedCredit)})` : ''}`],
-      ['IBS/CBS Líquido fora do DAS', 'R$ 0,00', brl(r.netIvaOutside)],
+      ['Créditos Aproveitados (art. 53)', 'R$ 0,00', `${brl(r.creditsUsed)} (IBS ${brl(r.creditsUsedIbs || 0)} + CBS ${brl(r.creditsUsedCbs || 0)})${saldoDet}`],
+      ['IBS/CBS Líquido fora do DAS', 'R$ 0,00', `${brl(r.netIvaOutside)} (IBS ${brl(r.netIbsOutside || 0)} + CBS ${brl(r.netCbsOutside || 0)})`],
       ['TOTAL TRIBUTÁRIO NO PERÍODO', brl(r.dasTotal), brl(r.simulatedTotal)],
       ['Carga Efetiva sobre Receita', pct(r.effectiveRateA), pct(r.effectiveRateB)],
       ['Crédito transferido a clientes B2B', b2bA, `${brl(r.b2bCreditTransferScenarioB)} (Δ ${brl(r.b2bCreditTransferDelta)})`],

@@ -490,3 +490,45 @@ test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), ver
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('TaxEngine (art. 53 LC 214/2025): veda compensação cruzada entre crédito excedente de IBS e débito de CBS', () => {
+  const rel = TaxEngine.evaluate({
+    anoSimulado: 2027,
+    empresa: { segmento: 'varejo' },
+    officialParams: {
+      aliqIbsPct: 0.1,
+      aliqCbsPct: 10.4,
+      referenciaNormativa: 'Transição 2027 — LC 214/2025',
+    },
+    meses: [
+      {
+        competencia: '2026-01',
+        receita: 100000, // grossIbs = 100, grossCbs = 10400
+        dasTotal: 10000,
+        dasConsumptionPortion: 5000, // dasResidual = 5000
+        entradas: {
+          eligibleEntries: 50000,
+          creditIbs: 1000, // excede grossIbs em 900 (NÃO pode abater CBS!)
+          creditCbs: 4000, // abate apenas CBS -> netCbs = 6400
+        },
+      },
+    ],
+  });
+
+  const r = rel.results;
+  assert.equal(r.grossIbs, 100);
+  assert.equal(r.grossCbs, 10400);
+  assert.equal(r.creditsUsedIbs, 100);
+  assert.equal(r.creditsUsedCbs, 4000);
+  assert.equal(r.creditsUsed, 4100);
+  assert.equal(r.netIbsOutside, 0);
+  assert.equal(r.netCbsOutside, 6400);
+  assert.equal(r.netIvaOutside, 6400); // NÃO 5500!
+  assert.equal(r.accumulatedCreditIbs, 900);
+  assert.equal(r.accumulatedCreditCbs, 0);
+  assert.equal(r.accumulatedCredit, 900);
+  assert.equal(r.simulatedTotal, 11400); // 5000 + 6400
+  assert.ok(rel.assumptions.some((h) => /art\.\s*47/i.test(h.texto)));
+  assert.ok(rel.assumptions.some((h) => /art\.\s*53/i.test(h.texto)));
+  assert.ok(rel.assumptions.some((h) => /art\.\s*57/i.test(h.texto)));
+});

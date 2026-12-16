@@ -841,6 +841,22 @@
         lista.appendChild(avisoJanela);
       }
 
+      if (data.notasSimples > 0) {
+        const avisoSimples = document.createElement('div');
+        avisoSimples.className = 'callout callout-warning';
+        avisoSimples.style.marginTop = '8px';
+        avisoSimples.innerHTML = `<div><strong>Fornecedores do Simples Nacional detectados (${data.notasSimples} nota(s) com CRT 1/4):</strong> Pela LC 214/2025 (art. 41, §1º), aquisições de optantes pelo Simples Tradicional geram crédito limitado ao IBS/CBS efetivamente recolhido no DAS. Revise o valor elegível na tabela se desejar adotar postura conservadora.</div>`;
+        lista.appendChild(avisoSimples);
+      }
+
+      if (data.notasUsoPessoal > 0) {
+        const avisoArt57 = document.createElement('div');
+        avisoArt57.className = 'callout callout-warning';
+        avisoArt57.style.marginTop = '8px';
+        avisoArt57.innerHTML = `<div><strong>Possíveis itens de uso e consumo pessoal (${data.notasUsoPessoal} nota(s) — art. 57 da LC 214/2025):</strong> Foram detectados NCMs tipicamente vedados ao creditamento (bebidas alcoólicas, tabaco, joias ou armas/munições). Exclua esses valores da coluna "Aquisições Elegíveis" se não forem insumos diretos da atividade.</div>`;
+        lista.appendChild(avisoArt57);
+      }
+
       if (data.erros && data.erros.length > 0) {
         const avisoErros = document.createElement('div');
         avisoErros.className = 'callout callout-warning';

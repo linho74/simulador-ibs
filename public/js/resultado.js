@@ -107,16 +107,26 @@
       ? brl(r.b2bCreditTransferScenarioA)
       : '<span class="badge badge-inconclusivo">Não informada</span>';
     const b2bB = `${brl(r.b2bCreditTransferScenarioB)} <span class="hint">(+${brl(r.b2bCreditTransferDelta)} vs. Cenário A)</span>`;
+    const saldoPartes = [];
+    if (r.accumulatedCreditIbs > 0) saldoPartes.push(`IBS ${brl(r.accumulatedCreditIbs)}`);
+    if (r.accumulatedCreditCbs > 0) saldoPartes.push(`CBS ${brl(r.accumulatedCreditCbs)}`);
     const saldoNota = r.accumulatedCredit > 0
-      ? `<br><span class="hint">Saldo credor acumulado: ${brl(r.accumulatedCredit)}</span>`
+      ? `<br><span class="hint">Saldo credor acumulado: ${brl(r.accumulatedCredit)}${saldoPartes.length ? ` (${saldoPartes.join(' | ')})` : ''}</span>`
+      : '';
+
+    const credDetalhe = (r.creditsUsedIbs != null && r.creditsUsedCbs != null)
+      ? ` <span class="hint">(IBS ${brl(r.creditsUsedIbs)} + CBS ${brl(r.creditsUsedCbs)})</span>`
+      : '';
+    const netDetalhe = (r.netIbsOutside != null && r.netCbsOutside != null)
+      ? ` <span class="hint">(IBS ${brl(r.netIbsOutside)} + CBS ${brl(r.netCbsOutside)})</span>`
       : '';
 
     const rows = [
       { label: 'Receita Bruta no período', a: brl(r.revenueTotal), b: brl(r.revenueTotal) },
       { label: 'DAS Atual (Cenário A) vs. DAS Residual (Cenário B)', a: brl(r.dasTotal), b: `${brl(r.dasResidual)} <span class="hint">(dedução: ${brl(r.dasConsumptionPortion)})</span>` },
       { label: 'Débito Bruto IBS + CBS', a: brl(0), b: `${brl(r.grossIvaTotal)} <span class="hint">(IBS ${brl(r.grossIbs)} + CBS ${brl(r.grossCbs)})</span>` },
-      { label: 'Créditos Aproveitados nas Entradas', a: brl(0), b: `${brl(r.creditsUsed)}${saldoNota}` },
-      { label: 'IBS/CBS Líquido fora do DAS', a: brl(0), b: brl(r.netIvaOutside) },
+      { label: 'Créditos Aproveitados nas Entradas (segregados — art. 53)', a: brl(0), b: `${brl(r.creditsUsed)}${credDetalhe}${saldoNota}` },
+      { label: 'IBS/CBS Líquido fora do DAS (sem compensação cruzada)', a: brl(0), b: `${brl(r.netIvaOutside)}${netDetalhe}` },
       { label: 'Total Tributário no Período', a: brl(r.dasTotal), b: brl(r.simulatedTotal), cls: 'row-total' },
       { label: 'Carga Tributária Efetiva sobre Receita', a: pctRatio(r.effectiveRateA), b: pctRatio(r.effectiveRateB) },
       { label: 'Impacto Mensal Médio (R$) / Anual Projetado (R$) / Variação (%)', a: 'Base de referência', b: `${brl(r.monthlyImpact)}/mês • ${brl(r.annualImpact)}/ano • <strong>${pctSigned(r.diffPct)}</strong>` },

@@ -109,6 +109,23 @@
     return round2(val);
   }
 
+  // Prefixos NCM tipicamente associados a bens de uso e consumo pessoal (art. 57 da LC 214/2025)
+  const NCM_USO_PESSOAL_PREFIXOS = [
+    '2203', '2204', '2205', '2206', '2207', '2208', // bebidas alcoólicas
+    '2401', '2402', '2403', '2404', // tabaco e derivados
+    '7113', '7114', '7115', '7116', // joias e pedras preciosas
+    '9301', '9302', '9303', '9304', '9305', '9306', '9307', // armas e munições
+  ];
+
+  function inspecionarRessalvasXml(doc) {
+    const emit = findTags(doc, 'emit')[0];
+    const crt = emit ? firstTagText(emit, ['CRT']) : '';
+    const fornecedorSimples = crt === '1' || crt === '4';
+    const ncms = findTags(doc, 'NCM').map((n) => (n.textContent || '').replace(/\D/g, ''));
+    const possivelUsoPessoal = ncms.some((ncm) => NCM_USO_PESSOAL_PREFIXOS.some((p) => ncm.startsWith(p)));
+    return { fornecedorSimples, possivelUsoPessoal };
+  }
+
   function extrairIbsCbs(doc) {
     // Prioriza totalizador <IBSCBSTot> para não somar duas vezes com tags por item
     const ibsCbsTot = findTags(doc, 'IBSCBSTot')[0];
@@ -160,6 +177,7 @@
     const competencia = extrairCompetencia(doc);
     const vNF = extrairValorTotal(doc);
     const { vIBS, vCBS } = extrairIbsCbs(doc);
+    const { fornecedorSimples, possivelUsoPessoal } = inspecionarRessalvasXml(doc);
 
     return {
       ok: true,
@@ -171,6 +189,8 @@
       vIBS,
       vCBS,
       ibsCbsDestacado: round2(vIBS + vCBS),
+      fornecedorSimples,
+      possivelUsoPessoal,
     };
   }
 
@@ -190,6 +210,8 @@
     let lidos = 0;
     let duplicados = 0;
     let ignorados = 0;
+    let notasSimples = 0;
+    let notasUsoPessoal = 0;
     const erros = [];
 
     function acumular(res) {
@@ -206,6 +228,8 @@
       }
       if (res.chave) chavesVistas.add(res.chave);
       lidos++;
+      if (res.fornecedorSimples) notasSimples++;
+      if (res.possivelUsoPessoal) notasUsoPessoal++;
 
       const comp = res.competencia || 'sem-data';
       if (!porMes.has(comp)) {
@@ -313,13 +337,15 @@
       { eligibleEntries: 0, creditIbs: 0, creditCbs: 0 }
     );
 
-    return { lidos, duplicados, ignorados, meses, totais, erros };
+    return { lidos, duplicados, ignorados, notasSimples, notasUsoPessoal, meses, totais, erros };
   }
 
   const api = {
     processarArquivosLocais,
     extrairDeXmlString,
+    inspecionarRessalvasXml,
     isIgnoredZipEntry,
+    NCM_USO_PESSOAL_PREFIXOS,
   };
 
   if (typeof module !== 'undefined' && module.exports) {
