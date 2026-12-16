@@ -18,6 +18,7 @@ const xmlLocal = require('../public/js/xmlLocal');
 const pgdasLocal = require('../public/js/pgdasLocal');
 const cnpjService = require('../server/services/cnpj');
 const verificacaoEmail = require('../server/services/verificacaoEmail');
+const serverConfig = require('../server/config');
 const parametros = require('../server/engine/parametros');
 const estatisticas = require('../server/services/estatisticas');
 const app = require('../server/index');
@@ -375,9 +376,11 @@ test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), ver
   const { port } = server.address();
   const email = 'verificado@empresa.com.br';
 
-  // Captura código emitido no console em devMode
+  // Captura código emitido no console em devMode (isolando BREVO_API_KEY nos testes)
   let codigoCapturado = null;
   const origLog = console.log;
+  const origBrevoKey = serverConfig.brevo.apiKey;
+  serverConfig.brevo.apiKey = null;
   console.log = (...args) => {
     const m = String(args.join(' ')).match(/\b(\d{6})\b/);
     if (m) codigoCapturado = m[1];
@@ -468,6 +471,7 @@ test('Verificação Anti-Robô por E-mail: send-code (devMode + rate limit), ver
     assert.equal(rates.defaultCreditRate, 10.5);
     assert.ok(typeof rates.taxRef === 'string' && rates.taxRef.length > 0);
   } finally {
+    serverConfig.brevo.apiKey = origBrevoKey;
     console.log = origLog;
     await new Promise((resolve) => server.close(resolve));
   }
